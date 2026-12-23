@@ -1,0 +1,85 @@
+import { useState } from 'react'
+import { PERSONAS } from '../data'
+import { formatDayLabel, greetingFor, syncedLabel } from '../lib/time'
+import { useApp } from '../state/context'
+
+export function Header() {
+  const { state, persona, now, setMode, setMainTab, signOut, signInPersona } = useApp()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const signedInAt = state.session?.signedInAt ?? now
+  const firstName = persona?.firstName ?? state.session?.firstName ?? 'there'
+  const workspace = persona?.workspace === 'family' ? 'Rivera Household' : 'Northstar Ops'
+
+  return (
+    <header className="header">
+      <div className="header-lead">
+        <div className="brand">
+          <div className="brand-mark">SiS</div>
+          <div className="brand-copy">
+            <strong>Strategy in Sync</strong>
+            <span>{workspace}</span>
+          </div>
+        </div>
+        <div className="welcome">
+          <h1>{greetingFor(new Date(now), firstName)}</h1>
+          <p>
+            {formatDayLabel(new Date(now))}
+            {persona ? ` · ${persona.roleLabel}` : ''}
+          </p>
+        </div>
+      </div>
+
+      <div className="header-actions">
+        <span className="sync-status">{syncedLabel(signedInAt, now)}</span>
+        <div className="mode-toggle" role="group" aria-label="Workspace mode">
+          <button type="button" aria-pressed={state.mode === 'simple'} onClick={() => setMode('simple')}>
+            <span className="mode-full">Simple Mode</span>
+            <span className="mode-short">Simple</span>
+          </button>
+          <button type="button" aria-pressed={state.mode === 'power'} onClick={() => setMode('power')}>
+            <span className="mode-full">Power-User Mode</span>
+            <span className="mode-short">Power</span>
+          </button>
+        </div>
+        <button
+          className="icon-btn header-settings"
+          type="button"
+          aria-label="Settings"
+          onClick={() => setMainTab('settings')}
+        >
+          ⚙
+        </button>
+        <div className="account-menu">
+          <button className="btn secondary" type="button" onClick={() => setMenuOpen((open) => !open)}>
+            {persona?.firstName ?? 'Account'}
+          </button>
+          {menuOpen ? (
+            <div className="account-pop">
+              {PERSONAS.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => {
+                    signInPersona(entry.id)
+                    setMenuOpen(false)
+                  }}
+                >
+                  Switch to {entry.name}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  signOut()
+                  setMenuOpen(false)
+                }}
+              >
+                Sign Out / Switch Account
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  )
+}
