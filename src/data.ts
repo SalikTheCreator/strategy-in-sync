@@ -1,13 +1,29 @@
+import { addHour, parseClock } from './lib/time'
 import type {
+  ArchivedTask,
   CalendarEvent,
   Checklist,
+  EntryType,
+  EventCategory,
+  EventScope,
   HelpThread,
+  HelpTicket,
   KnowledgeArticle,
+  KnowledgePage,
   LeaveEntry,
+  LiveChecklist,
+  LiveTask,
+  OverflowTask,
+  PointLedger,
   Persona,
+  ResolvedHelp,
   SessionTimeoutOption,
+  SisEvent,
+  StaffHours,
   TeamId,
   WorkItem,
+  WorkspaceData,
+  WorkspaceKind,
 } from './types'
 
 export const COMPANY = 'Northstar Ops'
@@ -39,6 +55,119 @@ export const TEAMS: { id: TeamId; label: string }[] = [
   { id: 'company', label: 'Whole Company' },
 ]
 
+export const EVENT_SCOPES: { id: EventScope; label: string }[] = [
+  { id: 'company', label: 'Whole Company' },
+  { id: 'operations', label: 'Operations' },
+  { id: 'payroll', label: 'Payroll & Finance' },
+  { id: 'customer-care', label: 'Customer Care' },
+  { id: 'timeclock', label: 'Timeclock' },
+  { id: 'servicenow', label: 'ServiceNow' },
+  { id: 'jira', label: 'Jira' },
+  { id: 'management', label: 'Management' },
+  { id: 'private', label: 'Private (Only Me)' },
+]
+
+export const FAMILY_SCOPES: { id: EventScope; label: string }[] = [
+  { id: 'household', label: 'Household' },
+  { id: 'private', label: 'Private (Only Me)' },
+]
+
+export const EVENT_CATEGORIES: EventCategory[] = [
+  'System Outage',
+  'Meeting',
+  'Deadline',
+  'Birthday',
+  'PTO / Leave',
+  'Holiday',
+  'Milestone',
+  'Task',
+]
+
+export const ENTRY_TYPES: EntryType[] = ['Event', 'Holiday', 'PTO / Leave', 'Deadline', 'Milestone', 'Task']
+
+export const CALENDAR_PRESETS = [
+  { id: 'all' as const, label: 'All' },
+  { id: 'big' as const, label: 'Big Events Only' },
+  { id: 'pto' as const, label: 'PTO & Coverage' },
+  { id: 'holidays' as const, label: 'Holidays' },
+  { id: 'private' as const, label: 'Private Only' },
+]
+
+export const STAFF_HOURS: StaffHours[] = [
+  { name: 'Maya Chen', weeklyHours: 36, capHours: 40 },
+  { name: 'Devon Brooks', weeklyHours: 38, capHours: 40 },
+  { name: 'Priya Patel', weeklyHours: 32, capHours: 40 },
+  { name: 'Jordan Lee', weeklyHours: 34, capHours: 40 },
+  { name: 'Samira Vance', weeklyHours: 30, capHours: 40 },
+  { name: 'Elena Torres', weeklyHours: 40, capHours: 40 },
+  { name: 'Alex Rivera', weeklyHours: 20, capHours: 40 },
+]
+
+export function staffHoursFor(name: string): StaffHours {
+  return STAFF_HOURS.find((entry) => entry.name === name) ?? { name, weeklyHours: 32, capHours: 40 }
+}
+
+export function hoursBetween(startTime: string, endTime: string): number {
+  const toMinutes = (value: string) => {
+    const [hourRaw, minuteRaw] = value.split(':')
+    return Number(hourRaw) * 60 + Number(minuteRaw || 0)
+  }
+  const delta = toMinutes(endTime) - toMinutes(startTime)
+  if (!Number.isFinite(delta) || delta <= 0) return 8
+  return Math.round((delta / 60) * 10) / 10
+}
+
+export function coverageProjection(name: string, shiftHours = 8) {
+  const profile = staffHoursFor(name)
+  const projectedHours = profile.weeklyHours + shiftHours
+  return {
+    ...profile,
+    shiftHours,
+    projectedHours,
+    exceedsCap: projectedHours > profile.capHours,
+  }
+}
+
+export function swapProjection(offerer: string, poster: string, postedHours: number, returnHours: number) {
+  const offererProfile = staffHoursFor(offerer)
+  const posterProfile = staffHoursFor(poster)
+  const projectedHours = offererProfile.weeklyHours - returnHours + postedHours
+  const posterProjectedHours = posterProfile.weeklyHours - postedHours + returnHours
+  return {
+    weeklyHours: offererProfile.weeklyHours,
+    capHours: offererProfile.capHours,
+    shiftHours: postedHours,
+    projectedHours,
+    exceedsCap: projectedHours > offererProfile.capHours,
+    posterWeeklyHours: posterProfile.weeklyHours,
+    posterCapHours: posterProfile.capHours,
+    posterProjectedHours,
+    posterExceedsCap: posterProjectedHours > posterProfile.capHours,
+  }
+}
+
+export const REPORTING_MANAGERS = ['Elena Torres', 'Jordan Lee'] as const
+
+export const SHIFT_REQUEST_TYPES = [
+  { id: 'cover' as const, label: 'Cover Only' },
+  { id: 'swap' as const, label: 'Swap Only' },
+  { id: 'either' as const, label: 'Either (Cover or Swap)' },
+]
+
+export const CHECKLIST_CATEGORIES = [
+  'Potential Failure',
+  'System Enhancement',
+  'Timeclock',
+  'Geofencing',
+  'Admin',
+] as const
+
+export const FAMILY_CHECKLIST_CATEGORIES = ['Home', 'Family'] as const
+
+export const PRIORITIES = ['P1', 'P2', 'P3', 'P4'] as const
+
+export const LEAVE_TYPES = ['PTO', 'Sick', 'Personal', 'Family', 'Unpaid'] as const
+
 export const PERSONAS: Persona[] = [
   {
     id: 'maya',
@@ -47,6 +176,7 @@ export const PERSONAS: Persona[] = [
     email: 'maya.chen@northstarops.example',
     username: 'maya',
     roleLabel: 'Everyday Employee',
+    role: 'employee',
     title: 'Operations associate',
     defaultMode: 'simple',
     workspace: 'team',
@@ -59,6 +189,7 @@ export const PERSONAS: Persona[] = [
     email: 'elena.torres@northstarops.example',
     username: 'elena',
     roleLabel: 'Team Manager',
+    role: 'manager',
     title: 'Shift manager',
     defaultMode: 'power',
     workspace: 'team',
@@ -71,6 +202,7 @@ export const PERSONAS: Persona[] = [
     email: 'alex.rivera@northstarops.example',
     username: 'alex',
     roleLabel: 'Personal / Family',
+    role: 'personal',
     title: 'Household workspace',
     defaultMode: 'simple',
     workspace: 'family',
@@ -91,11 +223,12 @@ export const TEAMMATES = [
 export const MAIN_TABS = [
   { id: 'checklists' as const, label: 'Checklists', short: 'Lists' },
   { id: 'calendar' as const, label: 'Calendar', short: 'Calendar' },
-  { id: 'events' as const, label: 'Events', short: 'Events' },
+  { id: 'schedule' as const, label: 'Schedule', short: 'Schedule' },
   { id: 'active-work' as const, label: 'Active Work', short: 'Work' },
   { id: 'help' as const, label: 'Ask for Help', short: 'Help' },
   { id: 'overflow' as const, label: 'Overflow', short: 'Overflow' },
   { id: 'knowledge' as const, label: 'Knowledge', short: 'Knowledge' },
+  { id: 'archive' as const, label: 'Archive', short: 'Archive' },
 ]
 
 export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = {
@@ -106,46 +239,41 @@ export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = 
     { id: 'standup', label: 'Morning Plan' },
     { id: 'new', label: '+ New Checklist' },
   ],
-  calendar: [
-    { id: 'view', label: 'Calendar View' },
-    { id: 'rows', label: 'Data Input (Rows)' },
-    { id: 'pto', label: 'Time Off' },
-  ],
-  events: [
-    { id: 'upcoming', label: 'Upcoming' },
-    { id: 'team', label: 'Household' },
-    { id: 'milestones', label: 'Milestones' },
-    { id: 'new', label: '+ New Event' },
+  calendar: [],
+  schedule: [
+    { id: 'sheet', label: 'Schedule Sheet' },
+    { id: 'pto', label: 'PTO & Leave' },
+    { id: 'swaps', label: 'Shift Swaps' },
+    { id: 'approvals', label: 'Approvals' },
   ],
   'active-work': [
-    { id: 'mine', label: 'My List' },
-    { id: 'board', label: 'Household Board' },
-    { id: 'blocked', label: 'Waiting' },
+    { id: 'all', label: 'All Tasks' },
+    { id: 'active', label: 'Active' },
+    { id: 'blocked', label: 'Blocked' },
     { id: 'done', label: 'Done Today' },
   ],
   help: [
-    { id: 'new', label: 'New Request' },
-    { id: 'open', label: 'Open Threads' },
-    { id: 'mentors', label: 'Household' },
-    { id: 'faq', label: 'FAQ' },
+    { id: 'open', label: 'Open Tickets' },
+    { id: 'ask', label: '+ Ask for Help' },
   ],
   overflow: [
-    { id: 'inbox', label: 'Inbox' },
-    { id: 'later', label: 'Later' },
-    { id: 'delegated', label: 'Shared Out' },
-    { id: 'archive', label: 'Archive' },
+    { id: 'open', label: 'Open' },
+    { id: 'mine', label: 'Mine' },
+    { id: 'done', label: 'Done' },
   ],
-  knowledge: [
-    { id: 'playbooks', label: 'Home Playbooks' },
-    { id: 'howtos', label: 'How-Tos' },
-    { id: 'contacts', label: 'Contacts' },
-    { id: 'search', label: 'Search' },
+  knowledge: [{ id: 'library', label: 'Library' }],
+  archive: [
+    { id: 'checklists', label: 'Checklists' },
+    { id: 'events', label: 'Events' },
+    { id: 'tasks', label: 'Tasks' },
+    { id: 'help', label: 'Resolved Help' },
   ],
   settings: [
     { id: 'storage', label: 'Storage & Sync' },
     { id: 'session', label: 'Session & Devices' },
     { id: 'appearance', label: 'Appearance' },
     { id: 'workspace', label: 'Workspace Mode' },
+    { id: 'permissions', label: 'Permissions' },
   ],
 }
 
@@ -157,46 +285,41 @@ export const SUB_TABS: Record<string, { id: string; label: string }[]> = {
     { id: 'standup', label: 'Morning Standup' },
     { id: 'new', label: '+ New Checklist' },
   ],
-  calendar: [
-    { id: 'view', label: 'Calendar View' },
-    { id: 'rows', label: 'Data Input (Rows)' },
-    { id: 'pto', label: 'PTO Requests' },
-  ],
-  events: [
-    { id: 'upcoming', label: 'Upcoming' },
-    { id: 'team', label: 'Team Events' },
-    { id: 'milestones', label: 'Milestones' },
-    { id: 'new', label: '+ New Event' },
+  calendar: [],
+  schedule: [
+    { id: 'sheet', label: 'Schedule Sheet' },
+    { id: 'pto', label: 'PTO & Leave' },
+    { id: 'swaps', label: 'Shift Swaps' },
+    { id: 'approvals', label: 'Approvals' },
   ],
   'active-work': [
-    { id: 'mine', label: 'My Queue' },
-    { id: 'board', label: 'Team Board' },
+    { id: 'all', label: 'All Tasks' },
+    { id: 'active', label: 'Active' },
     { id: 'blocked', label: 'Blocked' },
     { id: 'done', label: 'Done Today' },
   ],
   help: [
-    { id: 'new', label: 'New Request' },
-    { id: 'open', label: 'Open Threads' },
-    { id: 'mentors', label: 'Mentors' },
-    { id: 'faq', label: 'FAQ' },
+    { id: 'open', label: 'Open Tickets' },
+    { id: 'ask', label: '+ Ask for Help' },
   ],
   overflow: [
-    { id: 'inbox', label: 'Inbox' },
-    { id: 'later', label: 'Later' },
-    { id: 'delegated', label: 'Delegated' },
-    { id: 'archive', label: 'Archive' },
+    { id: 'open', label: 'Open' },
+    { id: 'mine', label: 'Mine' },
+    { id: 'done', label: 'Done' },
   ],
-  knowledge: [
-    { id: 'playbooks', label: 'Playbooks' },
-    { id: 'howtos', label: 'How-Tos' },
-    { id: 'contacts', label: 'Contacts' },
-    { id: 'search', label: 'Search' },
+  knowledge: [{ id: 'library', label: 'Library' }],
+  archive: [
+    { id: 'checklists', label: 'Checklists' },
+    { id: 'events', label: 'Events' },
+    { id: 'tasks', label: 'Tasks' },
+    { id: 'help', label: 'Resolved Help' },
   ],
   settings: [
     { id: 'storage', label: 'Storage & Sync' },
     { id: 'session', label: 'Session & Devices' },
     { id: 'appearance', label: 'Appearance' },
     { id: 'workspace', label: 'Workspace Mode' },
+    { id: 'permissions', label: 'Permissions' },
   ],
 }
 
@@ -610,6 +733,7 @@ export const WORK_ITEMS: WorkItem[] = [
   { id: 'w4', title: 'Board filter cleanup', owner: 'Jordan Lee', team: 'jira', status: 'blocked', priority: 'P3' },
   { id: 'w5', title: 'Coverage roster draft', owner: 'Elena Torres', team: 'management', status: 'queued', priority: 'P2' },
   { id: 'w6', title: 'Morning queue sweep', owner: 'Samira Vance', team: 'servicenow', status: 'done', priority: 'P2' },
+  { id: 'w7', title: 'Park personal punch notes', owner: 'Maya Chen', team: 'timeclock', status: 'queued', priority: 'P4' },
 ]
 
 export const FAMILY_WORK: WorkItem[] = [
@@ -618,7 +742,53 @@ export const FAMILY_WORK: WorkItem[] = [
   { id: 'fw3', title: 'Weekend groceries', owner: 'Household', team: 'company', status: 'queued', priority: 'P3' },
   { id: 'fw4', title: 'School forms', owner: 'Alex Rivera', team: 'company', status: 'done', priority: 'P2' },
   { id: 'fw5', title: 'Library books waiting on a ride', owner: 'Household', team: 'company', status: 'blocked', priority: 'P3' },
+  { id: 'fw6', title: 'Water the balcony plants', owner: 'Alex Rivera', team: 'company', status: 'queued', priority: 'P4' },
 ]
+
+const TASK_STAMP = Date.parse('2026-12-23T08:00:00')
+
+function taskFromSeed(item: WorkItem, workspace: WorkspaceKind, index: number): LiveTask {
+  const family = workspace === 'family'
+  const status = item.status === 'queued' ? 'active' : item.status === 'done' ? 'done' : item.status
+  return {
+    id: item.id,
+    title: item.title,
+    description: family
+      ? `${item.title} stays visible to the household until it is done.`
+      : `${item.title} is on the Northstar Ops board for ${item.owner}.`,
+    priority: item.priority,
+    category: family ? 'Home' : item.team === 'timeclock' ? 'Timeclock' : item.team === 'jira' ? 'System Enhancement' : 'Admin',
+    status,
+    blockedReason: status === 'blocked' ? (family ? 'Waiting on a ride' : 'Waiting on store confirmation') : undefined,
+    assignees: [item.owner],
+    reportingManager: family ? 'Alex Rivera' : 'Elena Torres',
+    team: item.team,
+    dueDate: `2026-12-${String(23 + (index % 6)).padStart(2, '0')}`,
+    notes: [],
+    history: [
+      {
+        version: 1,
+        author: item.owner,
+        at: TASK_STAMP + index * 60_000,
+        summary: 'Created task',
+        changes: [{ field: 'status', from: '—', to: status }],
+      },
+    ],
+    createdAt: TASK_STAMP + index * 60_000,
+    updatedAt: TASK_STAMP + index * 60_000,
+    createdBy: item.owner,
+    workspace,
+  }
+}
+
+export function seedTasks(): LiveTask[] {
+  return [
+    ...WORK_ITEMS.map((item, index) => taskFromSeed(item, 'team', index)).map((task) =>
+      task.id === 'w2' ? { ...task, dueDate: '2026-12-23' } : task,
+    ),
+    ...FAMILY_WORK.map((item, index) => taskFromSeed(item, 'family', index)),
+  ]
+}
 
 export const HELP_THREADS: HelpThread[] = [
   { id: 'h1', title: 'How do I correct a missed punch?', from: 'Maya Chen', status: 'open', updated: '12 min ago' },
@@ -661,4 +831,552 @@ export function timeoutById(id: string): SessionTimeoutOption {
 
 export function teamLabel(id: TeamId): string {
   return TEAMS.find((team) => team.id === id)?.label ?? id
+}
+
+export function scopeLabel(id: EventScope): string {
+  return [...EVENT_SCOPES, ...FAMILY_SCOPES].find((scope) => scope.id === id)?.label ?? id
+}
+
+export function entryTypeFor(category: EventCategory, title = ''): EntryType {
+  if (category === 'PTO / Leave') return 'PTO / Leave'
+  if (category === 'Holiday' || title.toLowerCase().includes('holiday')) return 'Holiday'
+  if (category === 'Milestone') return 'Milestone'
+  if (category === 'Deadline') return 'Deadline'
+  if (category === 'Task') return 'Task'
+  return 'Event'
+}
+
+function eventFromSeed(event: CalendarEvent, workspace: WorkspaceKind, owner: string): SisEvent {
+  const startTime = parseClock(event.time)
+  const category: EventCategory =
+    event.kind === 'deadline' ? 'Deadline' : event.kind === 'leave' ? 'PTO / Leave' : 'Meeting'
+  return {
+    id: event.id,
+    title: event.title,
+    date: event.date,
+    startTime,
+    endTime: addHour(startTime),
+    priority: event.kind === 'deadline' ? 'P2' : 'P3',
+    category,
+    entryType: entryTypeFor(category, event.title),
+    scope: workspace === 'family' ? 'household' : event.team,
+    visibility: 'Shared Now',
+    owner,
+    workspace,
+  }
+}
+
+const SEED_MARKERS: SisEvent[] = [
+  {
+    id: 'hol1',
+    title: 'Company holiday',
+    date: '2026-12-25',
+    startTime: '00:00',
+    endTime: '23:59',
+    priority: 'P2',
+    category: 'Holiday',
+    entryType: 'Holiday',
+    scope: 'company',
+    visibility: 'Shared Now',
+    owner: 'Northstar Ops',
+    workspace: 'team',
+  },
+  {
+    id: 'ms1',
+    title: 'Year-end close',
+    date: '2026-12-31',
+    startTime: '16:00',
+    endTime: '17:00',
+    priority: 'P1',
+    category: 'Milestone',
+    entryType: 'Milestone',
+    scope: 'company',
+    visibility: 'Shared Now',
+    owner: 'Northstar Ops',
+    workspace: 'team',
+  },
+  {
+    id: 'task1',
+    title: 'Post holiday coverage roster',
+    date: '2026-12-24',
+    startTime: '11:00',
+    endTime: '12:00',
+    priority: 'P2',
+    category: 'Task',
+    entryType: 'Task',
+    scope: 'management',
+    visibility: 'Shared Now',
+    owner: 'Elena Torres',
+    workspace: 'team',
+  },
+  {
+    id: 'fhol1',
+    title: 'Household holiday',
+    date: '2026-12-25',
+    startTime: '00:00',
+    endTime: '23:59',
+    priority: 'P2',
+    category: 'Holiday',
+    entryType: 'Holiday',
+    scope: 'household',
+    visibility: 'Shared Now',
+    owner: 'Alex Rivera',
+    workspace: 'family',
+  },
+  {
+    id: 'priv1',
+    title: 'Personal focus block',
+    date: '2026-12-23',
+    startTime: '15:30',
+    endTime: '16:30',
+    priority: 'P4',
+    category: 'Meeting',
+    entryType: 'Event',
+    scope: 'private',
+    visibility: 'Private (Only Me)',
+    owner: 'Maya Chen',
+    workspace: 'team',
+  },
+  {
+    id: 'priv2',
+    title: 'Manager prep notes',
+    date: '2026-12-23',
+    startTime: '16:30',
+    endTime: '17:00',
+    priority: 'P3',
+    category: 'Meeting',
+    entryType: 'Event',
+    scope: 'private',
+    visibility: 'Private (Only Me)',
+    owner: 'Elena Torres',
+    workspace: 'team',
+  },
+]
+
+function checklistFromSeed(list: Checklist, workspace: WorkspaceKind, owner: string): LiveChecklist {
+  return {
+    id: list.id,
+    name: list.name,
+    owner,
+    workspace,
+    visibility: 'Shared Team',
+    builtIn: true,
+    items: list.items.map((item) => ({
+      ...item,
+      origin: 'personal' as const,
+      dueDate: '2026-12-23',
+    })),
+  }
+}
+
+const KNOWLEDGE_STAMP = Date.parse('2026-12-22T09:00:00')
+
+function knowledgeFromSeed(
+  id: string,
+  title: string,
+  category: string,
+  summary: string,
+  body: string,
+  author: string,
+  workspace: WorkspaceKind,
+): KnowledgePage {
+  return {
+    id,
+    title,
+    summary,
+    body,
+    category,
+    author,
+    createdAt: KNOWLEDGE_STAMP,
+    updatedAt: KNOWLEDGE_STAMP,
+    updatedBy: author,
+    version: 1,
+    versions: [{ version: 1, title, summary, body, category, author, at: KNOWLEDGE_STAMP, note: 'Created page' }],
+    reviewedVersion: 1,
+    workspace,
+  }
+}
+
+export function seedKnowledgePages(): KnowledgePage[] {
+  return [
+    knowledgeFromSeed(
+      'k1',
+      'Opening the floor',
+      'Playbooks',
+      'The first 30 minutes of a Northstar Ops shift.',
+      'Check the overnight punch queue, confirm Store 14 geofence status, and share blockers in standup before the floor opens.',
+      'Elena Torres',
+      'team',
+    ),
+    {
+      ...knowledgeFromSeed(
+        'k2',
+        'Missed punch correction',
+        'How-Tos',
+        'Steps to fix a punch before payroll close.',
+        'Open the Timeclock exception, confirm the badge time with the teammate, correct the punch, and leave a one-line note before payroll close.',
+        'Maya Chen',
+        'team',
+      ),
+      updatedBy: 'Elena Torres',
+      updatedAt: KNOWLEDGE_STAMP + 7_200_000,
+      version: 2,
+      reviewedVersion: 1,
+      versions: [
+        {
+          version: 1,
+          title: 'Missed punch correction',
+          summary: 'Steps to fix a punch before payroll close.',
+          body: 'Open the Timeclock exception, confirm the badge time with the teammate, correct the punch, and leave a one-line note before payroll close.',
+          category: 'How-Tos',
+          author: 'Maya Chen',
+          at: KNOWLEDGE_STAMP,
+          note: 'Created page',
+        },
+        {
+          version: 2,
+          title: 'Missed punch correction',
+          summary: 'Steps to fix a punch before payroll close.',
+          body: 'Open the Timeclock exception, confirm the badge time with the teammate, correct the punch, leave a one-line note, and tell payroll if close is today.',
+          category: 'How-Tos',
+          author: 'Elena Torres',
+          at: KNOWLEDGE_STAMP + 7_200_000,
+          note: 'Added payroll-close reminder',
+        },
+      ],
+      body: 'Open the Timeclock exception, confirm the badge time with the teammate, correct the punch, leave a one-line note, and tell payroll if close is today.',
+    },
+    knowledgeFromSeed(
+      'k3',
+      'Who to ask',
+      'Contacts',
+      'Timeclock, ServiceNow, Jira, and Management owners.',
+      'Timeclock questions go to Maya Chen. ServiceNow aging goes to Priya Patel. Jira board hygiene goes to Jordan Lee. Coverage and Thursday publish go to Elena Torres.',
+      'Elena Torres',
+      'team',
+    ),
+    knowledgeFromSeed(
+      'k4',
+      'Thursday publish window',
+      'Playbooks',
+      'What stays private until Thursday 9 AM.',
+      'Items marked Publishes Thu 9 AM stay hidden until that window. Keep draft notes private until Management publishes them.',
+      'Elena Torres',
+      'team',
+    ),
+    knowledgeFromSeed(
+      'k5',
+      'Store 14 geofence check',
+      'How-Tos',
+      'How to recheck missed geofence punches for Store 14.',
+      'Open the geofence monitor, filter Store 14, confirm each missed punch against the schedule, and log the correction before the midday sweep.',
+      'Devon Brooks',
+      'team',
+    ),
+    knowledgeFromSeed(
+      'fk1',
+      'Weeknight rhythm',
+      'Playbooks',
+      'Pickup, dinner, and a quiet hour after school.',
+      'Leave for pickup with a 10-minute buffer, set out snacks, and keep one quiet hour after homework starts.',
+      'Alex Rivera',
+      'family',
+    ),
+    knowledgeFromSeed(
+      'fk2',
+      'Pack the night before',
+      'How-Tos',
+      'Lunches, folders, and weather layers ready by 8 PM.',
+      'Pack lunches, check backpacks, and set weather layers by the door before 8 PM.',
+      'Alex Rivera',
+      'family',
+    ),
+    knowledgeFromSeed(
+      'fk3',
+      'Household contacts',
+      'Contacts',
+      'School office, community center, and neighbors.',
+      'School office handles pickup changes. Community center handles classes and invoices. Neighbors can help with a same-day ride.',
+      'Alex Rivera',
+      'family',
+    ),
+    knowledgeFromSeed(
+      'fk4',
+      'Weekend reset',
+      'Playbooks',
+      'Groceries, laundry, and one shared family plan.',
+      'Write the grocery list Friday evening, run laundry Saturday morning, and agree on one shared weekend plan.',
+      'Alex Rivera',
+      'family',
+    ),
+  ]
+}
+
+export function seedOverflowTasks(): OverflowTask[] {
+  return [
+    {
+      id: 'ov1',
+      title: 'Store 14 radio check',
+      priority: 'P2',
+      category: 'Admin',
+      team: 'timeclock',
+      knowledgeIds: ['k5'],
+      bounty: 15,
+      postedBy: 'Elena Torres',
+      status: 'open',
+      createdAt: KNOWLEDGE_STAMP,
+      dueDate: '2026-12-23',
+      history: [],
+      workspace: 'team',
+    },
+    {
+      id: 'ov2',
+      title: 'Confirm late-shift radio batteries',
+      priority: 'P3',
+      category: 'Timeclock',
+      team: 'timeclock',
+      knowledgeIds: ['k1'],
+      bounty: 0,
+      postedBy: 'Devon Brooks',
+      status: 'open',
+      createdAt: KNOWLEDGE_STAMP + 3_600_000,
+      dueDate: '2026-12-23',
+      history: [],
+      workspace: 'team',
+    },
+    {
+      id: 'fov1',
+      title: 'Look up weekend museum hours',
+      priority: 'P3',
+      category: 'Family',
+      team: 'company',
+      knowledgeIds: ['fk4'],
+      bounty: 5,
+      postedBy: 'Alex Rivera',
+      status: 'open',
+      createdAt: KNOWLEDGE_STAMP,
+      dueDate: '2026-12-23',
+      history: [],
+      workspace: 'family',
+    },
+  ]
+}
+
+export function seedHelpTickets(): HelpTicket[] {
+  return [
+    {
+      id: 'h1',
+      title: 'How do I correct a missed punch?',
+      details: 'A morning punch is missing and payroll close is today.',
+      priority: 'P1',
+      category: 'Timeclock',
+      from: 'Maya Chen',
+      status: 'open',
+      replies: [],
+      knowledgeIds: ['k2'],
+      createdAt: KNOWLEDGE_STAMP,
+      dueDate: '2026-12-23',
+      history: [],
+      workspace: 'team',
+    },
+    {
+      id: 'h2',
+      title: 'Geofence radius for Store 14',
+      details: 'Need the current Store 14 geofence radius before the midday sweep.',
+      priority: 'P2',
+      category: 'Geofencing',
+      from: 'Devon Brooks',
+      status: 'open',
+      replies: [],
+      knowledgeIds: ['k5'],
+      createdAt: KNOWLEDGE_STAMP + 1_800_000,
+      dueDate: '2026-12-23',
+      history: [],
+      workspace: 'team',
+    },
+    {
+      id: 'fh1',
+      title: 'Who is covering Thursday pickup?',
+      details: 'Need a backup if the school note changes.',
+      priority: 'P2',
+      category: 'Family',
+      from: 'Alex Rivera',
+      status: 'open',
+      replies: [],
+      knowledgeIds: ['fk1'],
+      createdAt: KNOWLEDGE_STAMP,
+      dueDate: '2026-12-23',
+      history: [],
+      workspace: 'family',
+    },
+  ]
+}
+
+export function seedPointLedgers(): PointLedger[] {
+  return [
+    { name: 'Maya Chen', earned: 40, giftSpent: 0, weekKey: '2026-12-20' },
+    { name: 'Elena Torres', earned: 70, giftSpent: 15, weekKey: '2026-12-20' },
+    { name: 'Devon Brooks', earned: 25, giftSpent: 0, weekKey: '2026-12-20' },
+    { name: 'Priya Patel', earned: 35, giftSpent: 0, weekKey: '2026-12-20' },
+    { name: 'Jordan Lee', earned: 30, giftSpent: 0, weekKey: '2026-12-20' },
+    { name: 'Samira Vance', earned: 20, giftSpent: 0, weekKey: '2026-12-20' },
+    { name: 'Alex Rivera', earned: 15, giftSpent: 0, weekKey: '2026-12-20' },
+    { name: 'Household', earned: 5, giftSpent: 0, weekKey: '2026-12-20' },
+  ]
+}
+
+const ARCHIVE_STAMP = Date.parse('2026-12-22T17:10:00')
+
+function archivedTaskFromSeed(
+  id: string,
+  title: string,
+  owner: string,
+  team: LiveTask['team'],
+  priority: LiveTask['priority'],
+  note: string,
+  archivedAt: number,
+  archivedBy: string,
+  workspace: WorkspaceKind,
+): ArchivedTask {
+  const live = taskFromSeed({ id, title, owner, team, status: 'done', priority }, workspace, 0)
+  return {
+    ...live,
+    description: note,
+    note,
+    owner,
+    archivedAt,
+    archivedBy,
+  }
+}
+
+export const SEED_ARCHIVED_TASKS: ArchivedTask[] = [
+  archivedTaskFromSeed(
+    'at1',
+    'Close Monday opening sweep',
+    'Maya Chen',
+    'timeclock',
+    'P2',
+    'Finished after standup and parked for the next similar shift.',
+    ARCHIVE_STAMP,
+    'Maya Chen',
+    'team',
+  ),
+  archivedTaskFromSeed(
+    'at2',
+    'Export aging ServiceNow notes',
+    'Priya Patel',
+    'servicenow',
+    'P3',
+    'Completed Friday afternoon.',
+    ARCHIVE_STAMP + 3_600_000,
+    'Priya Patel',
+    'team',
+  ),
+  archivedTaskFromSeed(
+    'at3',
+    'Refresh holiday coverage roster',
+    'Elena Torres',
+    'management',
+    'P2',
+    'Roster posted for the week of Dec 22.',
+    ARCHIVE_STAMP + 7_200_000,
+    'Elena Torres',
+    'team',
+  ),
+  archivedTaskFromSeed(
+    'fat1',
+    'Last week’s grocery run',
+    'Alex Rivera',
+    'company',
+    'P3',
+    'Closed Sunday evening.',
+    ARCHIVE_STAMP,
+    'Alex Rivera',
+    'family',
+  ),
+  archivedTaskFromSeed(
+    'fat2',
+    'Return library books',
+    'Household',
+    'company',
+    'P4',
+    'Dropped off after school.',
+    ARCHIVE_STAMP + 3_600_000,
+    'Alex Rivera',
+    'family',
+  ),
+]
+
+export const SEED_RESOLVED_HELP: ResolvedHelp[] = [
+  {
+    id: 'rh1',
+    title: 'Who owns Thursday publish?',
+    from: 'Priya Patel',
+    resolvedBy: 'Elena Torres',
+    resolution: 'Management owns the Thursday 9 AM publish window.',
+    resolvedAt: ARCHIVE_STAMP,
+    workspace: 'team',
+  },
+  {
+    id: 'rh2',
+    title: 'How do I correct a missed punch?',
+    from: 'Maya Chen',
+    resolvedBy: 'Elena Torres',
+    resolution: 'Use the Timeclock correction playbook before payroll close.',
+    resolvedAt: ARCHIVE_STAMP + 5_400_000,
+    workspace: 'team',
+  },
+  {
+    id: 'frh1',
+    title: 'Who is covering Thursday pickup?',
+    from: 'Alex Rivera',
+    resolvedBy: 'Household',
+    resolution: 'Pickup stays with Alex unless the school note changes.',
+    resolvedAt: ARCHIVE_STAMP,
+    workspace: 'family',
+  },
+  {
+    id: 'frh2',
+    title: 'Community center invoice question',
+    from: 'Household',
+    resolvedBy: 'Alex Rivera',
+    resolution: 'Invoice is due Friday; pay from the household account.',
+    resolvedAt: ARCHIVE_STAMP + 2_400_000,
+    workspace: 'family',
+  },
+]
+
+export function seedWorkspaceData(): WorkspaceData {
+  const teamLeave = LEAVE.map((entry) => ({ ...entry, leaveType: 'PTO' as const, workspace: 'team' as const }))
+  const familyLeave = FAMILY_LEAVE.map((entry) => ({
+    ...entry,
+    leaveType: 'Family' as const,
+    workspace: 'family' as const,
+  }))
+  return {
+    events: [
+      ...TEAM_EVENTS.map((event) => eventFromSeed(event, 'team', 'Northstar Ops')),
+      ...FAMILY_EVENTS.map((event) => eventFromSeed(event, 'family', 'Alex Rivera')),
+      ...SEED_MARKERS,
+    ],
+    leaveRequests: [...teamLeave, ...familyLeave],
+    checklists: [
+      ...checklistsFor('team').map((list) => checklistFromSeed(list, 'team', 'Northstar Ops')),
+      ...checklistsFor('family').map((list) => checklistFromSeed(list, 'family', 'Alex Rivera')),
+    ],
+    archivedChecklists: [],
+    archivedEvents: [],
+    archivedLeave: [],
+    archivedTasks: SEED_ARCHIVED_TASKS,
+    resolvedHelp: SEED_RESOLVED_HELP,
+    shiftSwaps: [],
+    tasks: seedTasks(),
+    calendarDefaultPreset: 'all',
+    archivedChecklistItems: [],
+    knowledgePages: seedKnowledgePages(),
+    overflowTasks: seedOverflowTasks(),
+    helpTickets: seedHelpTickets(),
+    pointLedgers: seedPointLedgers(),
+    pointGifts: [],
+  }
 }

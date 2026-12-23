@@ -1,28 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import { MAIN_TABS, subTabsFor } from '../data'
+import { checklistVisibleTo } from '../lib/visibility'
 import { useApp } from '../state/context'
 import type { MainTabId } from '../types'
 
 const ICONS: Record<string, string> = {
   checklists: '☑',
   calendar: '▦',
-  events: '★',
+  schedule: '☰',
   'active-work': '▣',
   help: '?',
   overflow: '⋯',
   knowledge: '☰',
+  archive: '▤',
   settings: '⚙',
   more: '•••',
 }
 
+const BUILT_IN_LISTS = new Set(['today', 'midday', 'afternoon', 'standup'])
+
 const PRIMARY_MOBILE_TABS = MAIN_TABS.filter((tab) =>
-  ['checklists', 'calendar', 'events', 'active-work'].includes(tab.id),
+  ['checklists', 'calendar', 'schedule', 'active-work'].includes(tab.id),
 )
 
 const MORE_TABS: { id: MainTabId; label: string }[] = [
   { id: 'help', label: 'Ask for Help' },
   { id: 'overflow', label: 'Overflow' },
   { id: 'knowledge', label: 'Knowledge' },
+  { id: 'archive', label: 'Archive' },
   { id: 'settings', label: 'Settings' },
 ]
 
@@ -53,11 +58,11 @@ export function BottomTabs() {
 
   useEffect(() => {
     if (!moreOpen) return
-    const onKey = (event: KeyboardEvent) => {
+    function handleKey(event: KeyboardEvent) {
       if (event.key === 'Escape') setMoreOpen(false)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
   }, [moreOpen])
 
   return (
@@ -132,12 +137,18 @@ export function BottomTabs() {
 export function SubTabs({ tab }: { tab: MainTabId }) {
   const { state, persona, setSubTab } = useApp()
   const stripRef = useRef<HTMLDivElement>(null)
-  const base = subTabsFor(persona?.workspace ?? 'team')[tab] ?? []
+  const workspace = persona?.workspace ?? 'team'
+  const viewer = persona?.name ?? state.session?.displayName
+  const liveLists = state.workspaceData.checklists.filter(
+    (entry) => entry.workspace === workspace && checklistVisibleTo(entry, viewer),
+  )
+  const liveIds = new Set(liveLists.map((entry) => entry.id))
+  const base = subTabsFor(workspace)[tab] ?? []
   const items =
     tab === 'checklists'
       ? [
-          ...base.filter((item) => item.id !== 'new'),
-          ...state.customChecklists.map((entry) => ({ id: entry.id, label: entry.name })),
+          ...base.filter((item) => item.id !== 'new' && liveIds.has(item.id)),
+          ...liveLists.filter((entry) => !BUILT_IN_LISTS.has(entry.id)).map((entry) => ({ id: entry.id, label: entry.name })),
           { id: 'new', label: '+ New Checklist' },
         ]
       : base
@@ -145,6 +156,7 @@ export function SubTabs({ tab }: { tab: MainTabId }) {
   useEffect(() => {
     stripRef.current?.scrollTo({ left: 0 })
   }, [tab])
+  if (!items.length) return null
   return (
     <div className="subtabs" role="tablist" aria-label="Section" ref={stripRef}>
       {items.map((item) => (

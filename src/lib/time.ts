@@ -55,6 +55,42 @@ export function datesInRange(start: string, end: string): string[] {
   return dates
 }
 
+export function parseClock(label: string): string {
+  const match = label.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
+  if (!match) return '09:00'
+  let hour = Number(match[1])
+  const minute = match[2] ?? '00'
+  const meridiem = match[3]?.toUpperCase()
+  if (meridiem === 'PM' && hour < 12) hour += 12
+  if (meridiem === 'AM' && hour === 12) hour = 0
+  return `${String(hour).padStart(2, '0')}:${minute}`
+}
+
+export function formatClock(value: string): string {
+  const [hourRaw, minuteRaw] = value.split(':')
+  const hour = Number(hourRaw)
+  const minute = minuteRaw ?? '00'
+  if (Number.isNaN(hour)) return value
+  const meridiem = hour >= 12 ? 'PM' : 'AM'
+  const display = hour % 12 || 12
+  return `${display}:${minute} ${meridiem}`
+}
+
+export function addHour(value: string): string {
+  const [hourRaw, minuteRaw] = value.split(':')
+  const hour = (Number(hourRaw) + 1) % 24
+  return `${String(hour).padStart(2, '0')}:${minuteRaw ?? '00'}`
+}
+
+export function formatStamp(value: number): string {
+  return new Date(value).toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
 export function syncedLabel(from: number, now: number): string {
   const delta = Math.max(0, now - from)
   if (delta < 45_000) return 'Synced just now'
