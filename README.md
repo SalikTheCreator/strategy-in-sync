@@ -40,7 +40,7 @@ Month, Week, and Day views share one Calendar. Click the date heading to jump by
 - **Schedule Sheet** is the spreadsheet-style list of events, holidays, leave, and tasks, with `+ Add row` and `More ▾` menus
 - **PTO & Leave** handles requests and coverage notes
 - **+ Post Shift** posts a shift as **Cover**, **Swap**, or **Cover or Swap** without going through PTO first
-- **Approvals** is the manager queue for pending leave and shift offers, with dual-employee overtime / pay-policy guardrails before a swap or cover is finalized
+- **Approvals** is the manager queue for pending leave and shift offers, with dual-employee overtime / pay-policy guardrails before a swap or cover is finalized. A fresh demo starts with pending PTO; Cover and Swap rows appear after someone posts a shift and a teammate offers
 
 ![Schedule Sheet in dark mode with More menus on each row](docs/screenshots/schedule-sheet-dark.png)
 
@@ -48,7 +48,7 @@ Month, Week, and Day views share one Calendar. Click the date heading to jump by
 
 ![Approvals queue showing Cover and Swap overtime guardrails](docs/screenshots/shift-swap-overtime-approvals.png)
 
-*Approvals: pending PTO plus Cover and Swap offers. The overtime alert flags a 48-hour projection against the 40-hour policy, and the swap row also shows the other employee staying within policy.*
+*Approvals after Cover and Swap offers are posted: pending PTO stays in the queue, the overtime alert flags a 48-hour projection against the 40-hour policy, and the swap row also shows the other employee staying within policy. On a fresh demo, Shift Swaps starts empty until someone uses `+ Post Shift`.*
 
 ### Active Work board
 
