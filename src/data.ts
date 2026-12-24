@@ -44,9 +44,26 @@ export const SESSION_TIMEOUTS: SessionTimeoutOption[] = [
 ]
 
 export const STORAGE_MODES = [
-  { id: 'device' as const, label: 'This Device Only' },
-  { id: 'cloud' as const, label: 'Cloud Sync' },
-  { id: 'local-network' as const, label: 'Local Network' },
+  {
+    id: 'device' as const,
+    label: 'Local / Demo Mode',
+    hint: 'Zero setup. Instant offline use or 1-click demo personas.',
+  },
+  {
+    id: 'cloud' as const,
+    label: 'Cloud Sync',
+    hint: 'Free hosted backend. Sign in with email and share an invite code.',
+  },
+  {
+    id: 'local-network' as const,
+    label: 'Self-Hosted / LAN',
+    hint: 'Run a private server on your PC, home Wi-Fi, or Tailscale.',
+  },
+  {
+    id: 'shared-folder' as const,
+    label: 'Shared Folder / Backup',
+    hint: 'Export and import a JSON copy for Drive, Dropbox, or Syncthing.',
+  },
 ]
 
 export const ACCENT_PRESETS = [
@@ -293,6 +310,7 @@ export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = 
     { id: 'appearance', label: 'Appearance' },
     { id: 'workspace', label: 'Workspace Mode' },
     { id: 'permissions', label: 'Permissions' },
+    { id: 'team', label: 'Team & Roles' },
     { id: 'notifications', label: 'Notifications' },
   ],
 }
@@ -349,6 +367,7 @@ export const SUB_TABS: Record<string, { id: string; label: string }[]> = {
     { id: 'appearance', label: 'Appearance' },
     { id: 'workspace', label: 'Workspace Mode' },
     { id: 'permissions', label: 'Permissions' },
+    { id: 'team', label: 'Team & Roles' },
     { id: 'notifications', label: 'Notifications' },
   ],
 }

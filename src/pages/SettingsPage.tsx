@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { BunnyCharmRow } from '../components/BunnyMarks'
-import { ACCENT_PRESETS, SESSION_TIMEOUTS, STORAGE_MODES } from '../data'
+import { ConnectPanel } from '../components/ConnectPanel'
+import { TeamRolesPanel } from '../components/TeamRolesPanel'
+import { ACCENT_PRESETS, SESSION_TIMEOUTS } from '../data'
+import { isLiveSyncMode } from '../lib/permissions'
 import {
   NOTIFICATION_CATEGORIES,
   playNotificationChime,
@@ -26,6 +29,14 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   canDelegateWork: 'Delegate work to teammates',
   canEditSessionPolicy: 'Edit session policy',
   canCloseEomVoting: 'Close Employee of the Month voting',
+  canInviteMembers: 'Invite workspace members',
+  canRemoveMembers: 'Remove workspace members',
+  canAssignRoles: 'Assign roles up to Manager',
+  canPromoteAdmins: 'Promote or demote Admins',
+  canConfigureTeams: 'Configure team names',
+  canManageSync: 'Manage workspace sync settings',
+  canExportBackup: 'Export full backups',
+  canOverridePolicies: 'Override workspace policies',
 }
 
 export function SettingsPage() {
@@ -34,7 +45,6 @@ export function SettingsPage() {
     persona,
     role,
     can,
-    setStorageMode,
     setSessionTimeout,
     setTheme,
     setAccent,
@@ -46,6 +56,7 @@ export function SettingsPage() {
   } = useApp()
   const sub = state.subTabs.settings ?? 'storage'
   const sessionLocked = !can('canEditSessionPolicy')
+  const live = isLiveSyncMode(state.storageMode)
   const [pushStatus, setPushStatus] = useState(
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   )
@@ -65,30 +76,7 @@ export function SettingsPage() {
 
       {sub === 'storage' ? (
         <div className="settings-grid">
-          <p className="muted">Choose where this workspace keeps its working copy.</p>
-          <div className="pill-row">
-            {STORAGE_MODES.map((mode) => (
-              <button
-                key={mode.id}
-                className="storage-pill"
-                type="button"
-                aria-pressed={state.storageMode === mode.id}
-                onClick={() => setStorageMode(mode.id)}
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
-          <div className="item-card">
-            <h3>{STORAGE_MODES.find((mode) => mode.id === state.storageMode)?.label}</h3>
-            <p className="muted">
-              {state.storageMode === 'device'
-                ? 'Session, theme, mode, checklists, events, leave, and archive stay in this browser.'
-                : state.storageMode === 'cloud'
-                  ? 'Cloud Sync is selected. The working copy still stays on this device until sync is connected.'
-                  : 'Local Network is selected for a shared office copy. This preview still keeps the working copy on this device.'}
-            </p>
-          </div>
+          <ConnectPanel variant="settings" />
         </div>
       ) : null}
 
@@ -310,6 +298,8 @@ export function SettingsPage() {
         </div>
       ) : null}
 
+      {sub === 'team' ? <TeamRolesPanel /> : null}
+
       {sub === 'permissions' ? (
         <div className="settings-grid">
           <div className="item-card">
@@ -325,9 +315,10 @@ export function SettingsPage() {
                 className="toggle"
                 type="button"
                 aria-pressed={state.demoAllAccess}
+                disabled={live}
                 onClick={() => setDemoAllAccess(!state.demoAllAccess)}
               >
-                {state.demoAllAccess ? 'On' : 'Off'}
+                {live ? 'Off in live sync' : state.demoAllAccess ? 'On' : 'Off'}
               </button>
             </div>
           </div>

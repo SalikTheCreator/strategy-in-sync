@@ -91,6 +91,7 @@ export const DEFAULT_STATE: PersistedState = {
   accounts: {},
   workspaceData: emptyWorkspace(),
   checklistDrafts: {},
+  teamLabels: {},
 }
 
 function migrateSubTabs(subTabs: Record<string, string> | undefined): Record<string, string> {
@@ -568,12 +569,19 @@ export function loadState(): PersistedState {
         : 'forest'
     const design =
       parsed.design === 'compact' || parsed.design === 'studio' || parsed.design === 'bunny' ? parsed.design : 'classic'
+    const storageMode =
+      parsed.storageMode === 'cloud' || parsed.storageMode === 'local-network' || parsed.storageMode === 'shared-folder'
+        ? parsed.storageMode
+        : 'device'
+    const live = storageMode === 'cloud' || storageMode === 'local-network'
     return {
       ...DEFAULT_STATE,
       ...parsed,
       accent,
       design,
-      demoAllAccess: parsed.demoAllAccess !== false,
+      storageMode,
+      demoAllAccess: live ? false : parsed.demoAllAccess !== false,
+      teamLabels: parsed.teamLabels ?? {},
       accounts: normalizedAccounts,
       mainTab: migrateMainTab(parsed.mainTab),
       subTabs: migrateSubTabs(parsed.subTabs),
@@ -591,6 +599,35 @@ export function loadState(): PersistedState {
 
 export function saveState(state: PersistedState): void {
   localStorage.setItem(KEY, JSON.stringify(state))
+}
+
+const DEMO_SNAPSHOT_KEY = 'sis.demo.snapshot'
+
+export function snapshotDemoWorkspace(state: PersistedState): void {
+  localStorage.setItem(
+    DEMO_SNAPSHOT_KEY,
+    JSON.stringify({
+      workspaceData: state.workspaceData,
+      accounts: state.accounts,
+      demoAllAccess: state.demoAllAccess,
+    }),
+  )
+}
+
+export function restoreDemoWorkspace(): Pick<PersistedState, 'workspaceData' | 'accounts' | 'demoAllAccess'> | null {
+  try {
+    const raw = localStorage.getItem(DEMO_SNAPSHOT_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PersistedState>
+    if (!parsed.workspaceData) return null
+    return {
+      workspaceData: parsed.workspaceData,
+      accounts: parsed.accounts ?? {},
+      demoAllAccess: parsed.demoAllAccess !== false,
+    }
+  } catch {
+    return null
+  }
 }
 
 export function accountKey(personaId: string | undefined, email: string | undefined): string {

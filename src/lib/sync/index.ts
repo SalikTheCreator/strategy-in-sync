@@ -1,0 +1,6 @@
+export { DEFAULT_CONNECTION, isLiveMode, loadConnection, loadToken, saveConnection, saveToken } from './config'
+export { buildBackup, downloadBackup, parseBackup, summarizeBackup } from './backup'
+export { isEmptyRemotePayload, mergeWorkspaceData } from './merge'
+export { createSelfHostedAdapter } from './selfHosted'
+export { createSupabaseAdapter, supabaseHealth } from './supabase'
+export type { AuthResult, BackupFile, BackupSummary, RemoteState, SyncAdapter, WorkspaceInfo } from './types'

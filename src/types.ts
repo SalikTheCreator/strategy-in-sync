@@ -2,11 +2,11 @@ export type Theme = 'light' | 'dark'
 export type AccentId = 'forest' | 'slate' | 'charcoal'
 export type DesignId = 'classic' | 'compact' | 'studio' | 'bunny'
 export type WorkspaceMode = 'simple' | 'power'
-export type StorageMode = 'device' | 'cloud' | 'local-network'
+export type StorageMode = 'device' | 'cloud' | 'local-network' | 'shared-folder'
 export type SessionTimeoutId = '15m' | '8h' | '7d' | '30d'
 export type PersonaId = 'maya' | 'elena' | 'alex'
 export type WorkspaceKind = 'team' | 'family'
-export type RoleId = 'employee' | 'manager' | 'admin' | 'personal'
+export type RoleId = 'employee' | 'manager' | 'admin' | 'super_user' | 'personal'
 export type Priority = 'P1' | 'P2' | 'P3' | 'P4'
 export type Category =
   | 'Potential Failure'
@@ -50,6 +50,14 @@ export type Permission =
   | 'canDelegateWork'
   | 'canEditSessionPolicy'
   | 'canCloseEomVoting'
+  | 'canInviteMembers'
+  | 'canRemoveMembers'
+  | 'canAssignRoles'
+  | 'canPromoteAdmins'
+  | 'canConfigureTeams'
+  | 'canManageSync'
+  | 'canExportBackup'
+  | 'canOverridePolicies'
 export type MainTabId =
   | 'checklists'
   | 'calendar'
@@ -95,6 +103,33 @@ export type Session = {
   signedInAt: number
   lastActiveAt: number
   timeoutId: SessionTimeoutId
+  userId?: string
+  workspaceId?: string
+  role?: RoleId
+}
+
+export type WorkspaceMember = {
+  userId: string
+  email: string
+  displayName: string
+  role: RoleId
+  joinedAt: number
+}
+
+export type SyncStatus = 'idle' | 'local' | 'connecting' | 'live' | 'saving' | 'error' | 'offline'
+
+export type SyncConnection = {
+  mode: StorageMode
+  supabaseUrl: string
+  supabaseAnonKey: string
+  serverUrl: string
+  workspaceId: string
+  workspaceName: string
+  inviteCode: string
+  lastRevision: number
+  lastSyncedAt: number
+  status: SyncStatus
+  error: string
 }
 
 export type ChecklistOrigin = 'personal' | 'active-work' | 'overflow' | 'help' | 'mention' | 'social'
@@ -725,6 +760,7 @@ export type PersistedState = {
   accounts: Record<string, AccountSlice>
   workspaceData: WorkspaceData
   checklistDrafts: Record<string, ChecklistDraftState>
+  teamLabels: Record<string, string>
 }
 
 export type EventDraft = {

@@ -18,6 +18,10 @@ out/
 !.env.example
 *.local
 
+# Self-hosted workspace data
+server/data/*
+!server/data/.gitkeep
+
 # Logs
 logs/
 *.log

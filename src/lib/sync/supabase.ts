@@ -1,0 +1,190 @@
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
+import type { RoleId, WorkspaceData, WorkspaceMember } from '../../types'
+import type { AuthUser, RemoteState, SyncAdapter, WorkspaceInfo } from './types'
+
+function clientFor(url: string, key: string): SupabaseClient {
+  if (!url || !key) throw new Error('Add your Cloud Sync Project URL and Anon Key first.')
+  return createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } })
+}
+
+function asRole(value: string | undefined): RoleId {
+  if (value === 'manager' || value === 'admin' || value === 'super_user' || value === 'employee') return value
+  return 'employee'
+}
+
+export function createSupabaseAdapter(url: string, anonKey: string): SyncAdapter {
+  const supabase = clientFor(url, anonKey)
+
+  async function currentUser(): Promise<AuthUser> {
+    const { data, error } = await supabase.auth.getUser()
+    if (error || !data.user) throw new Error(error?.message || 'Sign in required.')
+    return {
+      id: data.user.id,
+      email: data.user.email ?? '',
+      displayName: (data.user.user_metadata?.display_name as string) || data.user.email?.split('@')[0] || 'Member',
+    }
+  }
+
+  async function memberships(): Promise<WorkspaceInfo[]> {
+    const user = await currentUser()
+    const { data, error } = await supabase
+      .from('workspace_members')
+      .select('role, workspaces ( id, name, invite_code )')
+      .eq('user_id', user.id)
+    if (error) throw new Error(error.message)
+    return (data ?? []).map((row) => {
+      const workspace = row.workspaces as unknown as { id: string; name: string; invite_code: string } | null
+      return {
+        id: workspace?.id ?? '',
+        name: workspace?.name ?? 'Workspace',
+        inviteCode: asRole(row.role) === 'admin' || asRole(row.role) === 'super_user' ? workspace?.invite_code : undefined,
+        role: asRole(row.role),
+      }
+    })
+  }
+
+  return {
+    mode: 'cloud',
+    async health() {
+      const response = await fetch(`${url.replace(/\/+$/, '')}/rest/v1/`, {
+        headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+      })
+      return response.ok || response.status === 404 || response.status === 401 || response.status === 200
+    },
+    async signUp(input) {
+      const { data, error } = await supabase.auth.signUp({
+        email: input.email,
+        password: input.password,
+        options: { data: { display_name: input.displayName } },
+      })
+      if (error) throw new Error(error.message)
+      if (!data.session) {
+        throw new Error('Check your email to confirm the account, then sign in.')
+      }
+      const token = data.session.access_token
+      if (input.inviteCode) {
+        const workspace = await this.joinWorkspace!(token, input.inviteCode, input.displayName, input.email)
+        return { token, user: await currentUser(), workspace, role: workspace.role }
+      }
+      const workspace = await this.createWorkspace!(token, input.workspaceName || 'Northstar Ops', input.displayName, input.email)
+      return { token, user: await currentUser(), workspace, role: 'super_user' }
+    },
+    async signIn(email, password) {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error || !data.session) throw new Error(error?.message || 'Could not sign in.')
+      return {
+        token: data.session.access_token,
+        user: await currentUser(),
+        workspaces: await memberships(),
+      }
+    },
+    async signOut() {
+      await supabase.auth.signOut()
+    },
+    async me() {
+      return { user: await currentUser(), workspaces: await memberships() }
+    },
+    async createWorkspace(_token, name, displayName, email) {
+      const { data, error } = await supabase.rpc('create_workspace', {
+        workspace_name: name,
+        member_name: displayName,
+        member_email: email,
+      })
+      if (error) throw new Error(error.message)
+      const row = data as { id: string; name: string; invite_code: string }
+      return { id: row.id, name: row.name, inviteCode: row.invite_code, role: 'super_user' }
+    },
+    async joinWorkspace(_token, inviteCode, displayName, email) {
+      const { data, error } = await supabase.rpc('join_workspace', {
+        code: inviteCode,
+        member_name: displayName,
+        member_email: email,
+      })
+      if (error) throw new Error(error.message)
+      const row = data as { id: string; name: string; invite_code: string }
+      return { id: row.id, name: row.name, role: 'employee' }
+    },
+    async listMembers(_token, workspaceId) {
+      const { data, error } = await supabase
+        .from('workspace_members')
+        .select('user_id, email, display_name, role, joined_at')
+        .eq('workspace_id', workspaceId)
+      if (error) throw new Error(error.message)
+      const members: WorkspaceMember[] = (data ?? []).map((row) => ({
+        userId: row.user_id,
+        email: row.email,
+        displayName: row.display_name,
+        role: asRole(row.role),
+        joinedAt: Date.parse(row.joined_at) || Date.now(),
+      }))
+      const { data: workspace } = await supabase.from('workspaces').select('invite_code').eq('id', workspaceId).maybeSingle()
+      return { members, inviteCode: workspace?.invite_code }
+    },
+    async setMemberRole(_token, workspaceId, userId, role) {
+      const { error } = await supabase.from('workspace_members').update({ role }).eq('workspace_id', workspaceId).eq('user_id', userId)
+      if (error) throw new Error(error.message)
+    },
+    async removeMember(_token, workspaceId, userId) {
+      const { error } = await supabase.from('workspace_members').delete().eq('workspace_id', workspaceId).eq('user_id', userId)
+      if (error) throw new Error(error.message)
+    },
+    async loadState(_token, workspaceId) {
+      const { data, error } = await supabase
+        .from('workspace_state')
+        .select('revision, payload, updated_at, updated_by')
+        .eq('workspace_id', workspaceId)
+        .maybeSingle()
+      if (error) throw new Error(error.message)
+      return {
+        revision: data?.revision ?? 0,
+        updatedAt: data?.updated_at ? Date.parse(data.updated_at) : Date.now(),
+        updatedBy: data?.updated_by ?? undefined,
+        payload: (data?.payload ?? {}) as RemoteState['payload'],
+      }
+    },
+    async saveState(_token, workspaceId, revision, payload: WorkspaceData) {
+      const nextRevision = revision + 1
+      const { data, error } = await supabase
+        .from('workspace_state')
+        .upsert({
+          workspace_id: workspaceId,
+          revision: nextRevision,
+          payload,
+          updated_at: new Date().toISOString(),
+        })
+        .select('revision, payload, updated_at, updated_by')
+        .single()
+      if (error) throw new Error(error.message)
+      return {
+        revision: data.revision,
+        updatedAt: Date.parse(data.updated_at) || Date.now(),
+        updatedBy: data.updated_by ?? undefined,
+        payload: data.payload as RemoteState['payload'],
+      }
+    },
+    subscribe(_token, workspaceId, onEvent) {
+      const channel: RealtimeChannel = supabase
+        .channel(`workspace-${workspaceId}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'workspace_state', filter: `workspace_id=eq.${workspaceId}` },
+          (payload) => {
+            const revision = (payload.new as { revision?: number } | null)?.revision
+            onEvent({ type: 'state', revision })
+          },
+        )
+        .subscribe()
+      return () => {
+        void supabase.removeChannel(channel)
+      }
+    },
+  }
+}
+
+export async function supabaseHealth(url: string, key: string): Promise<boolean> {
+  try {
+    return Boolean(await createSupabaseAdapter(url, key).health?.())
+  } catch {
+    return false
+  }
+}
