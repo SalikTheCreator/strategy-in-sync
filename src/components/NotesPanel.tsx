@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatNoteStamp, formatShortDate } from '../lib/time'
+import { useWorkspacePeople } from '../lib/roster'
 import { groupNotesByDay, latestNote, mentionNames, parseMentions } from '../lib/workDates'
 import type { TaskNote } from '../types'
 
@@ -38,7 +39,8 @@ function trimPreview(body: string): string {
 }
 
 export function MentionText({ body, family }: { body: string; family: boolean }) {
-  const names = mentionNames(family)
+  const roster = useWorkspacePeople()
+  const names = mentionNames(family, roster)
   const parts = useMemo(() => splitMentions(body, names), [body, names])
   return (
     <p className="note-body">
@@ -93,7 +95,8 @@ export function NotesPanel({
   const [pickerOpen, setPickerOpen] = useState(false)
   const [mentionQuery, setMentionQuery] = useState('')
   const areaRef = useRef<HTMLTextAreaElement | null>(null)
-  const people = mentionNames(family)
+  const roster = useWorkspacePeople()
+  const people = mentionNames(family, roster)
   const matches = people.filter((name) => name.toLowerCase().includes(mentionQuery.toLowerCase()))
 
   useEffect(() => {

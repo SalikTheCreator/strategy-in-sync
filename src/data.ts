@@ -35,6 +35,7 @@ import type {
   WorkspaceData,
   WorkspaceKind,
 } from './types'
+import { seedChatChannels } from './lib/messages'
 
 export const COMPANY = 'Northstar Ops'
 
@@ -296,6 +297,8 @@ export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = 
   ],
   knowledge: [{ id: 'library', label: 'Library' }],
   social: [
+    { id: 'messages', label: 'Messages' },
+    { id: 'people', label: 'People' },
     { id: 'leaderboard', label: 'Leaderboard' },
     { id: 'gifts', label: 'Gift Points' },
     { id: 'happening', label: "What's Happening" },
@@ -354,6 +357,8 @@ export const SUB_TABS: Record<string, { id: string; label: string }[]> = {
   ],
   knowledge: [{ id: 'library', label: 'Library' }],
   social: [
+    { id: 'messages', label: 'Messages' },
+    { id: 'people', label: 'People' },
     { id: 'leaderboard', label: 'Leaderboard' },
     { id: 'gifts', label: 'Gift Points' },
     { id: 'happening', label: "What's Happening" },
@@ -980,6 +985,8 @@ export function timeoutById(id: string): SessionTimeoutOption {
 
 const LEGACY_TEAM_IDS: Record<string, TeamId> = {
   timeclock: 'timekeeping',
+  servicenow: 'incidents',
+  jira: 'workboard',
 }
 
 export function canonicalTeamId(id: string): string {
@@ -1945,6 +1952,12 @@ export function seedWorkspaceData(): WorkspaceData {
     patternExceptions: seedPatternExceptions(),
     reminderCheckoffs: [],
     peopleProfiles: seedPeopleProfiles(),
+    chatChannels: seedChatChannels(),
+    chatMessages: [],
+    chatReads: [],
+    imageSizePreset: 'standard',
+    defaultMessageAutoDelete: '30d',
+    presenceByUser: {},
   }
 }
 

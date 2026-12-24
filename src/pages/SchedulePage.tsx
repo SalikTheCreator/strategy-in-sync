@@ -7,13 +7,13 @@ import { PtoEditor } from '../components/PtoEditor'
 import {
   SHIFT_REQUEST_TYPES,
   TEAMS,
-  TEAMMATES,
   coverageProjection,
   hoursBetween,
   staffHoursFor,
   scopeLabel,
   teamLabel,
 } from '../data'
+import { useWorkspacePeople } from '../lib/roster'
 import { formatClock, formatStamp, isoDate } from '../lib/time'
 import { eventVisibleTo } from '../lib/visibility'
 import { useApp } from '../state/context'
@@ -109,6 +109,7 @@ export function SchedulePage() {
   const sub = state.subTabs.schedule ?? 'sheet'
   const workspace = persona?.workspace ?? 'team'
   const viewer = persona?.name ?? state.session?.displayName ?? ''
+  const people = useWorkspacePeople()
   const today = isoDate(new Date(now))
   const [eventEditor, setEventEditor] = useState<{ mode: 'add' | 'edit'; event?: SisEvent } | null>(null)
   const [ptoOpen, setPtoOpen] = useState(false)
@@ -959,7 +960,7 @@ export function SchedulePage() {
                 value={postDraft.person}
                 onChange={(event) => setPostDraft((current) => ({ ...current, person: event.target.value }))}
               >
-                {(family ? ['Alex Rivera', 'Household'] : TEAMMATES.filter((name) => name !== 'Alex Rivera')).map((name) => (
+                {people.map((name) => (
                   <option key={name} value={name}>
                     {name}
                   </option>

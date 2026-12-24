@@ -4,12 +4,13 @@ import { EventEditor } from '../components/EventEditor'
 import { Modal } from '../components/Modal'
 import { OccurrenceModal } from '../components/OccurrenceModal'
 import { draftFromPattern, PatternEditor } from '../components/PatternEditor'
-import { CALENDAR_PRESETS, TEAMS, TEAMMATES, scopeLabel, teamLabel } from '../data'
+import { CALENDAR_PRESETS, TEAMS, scopeLabel, teamLabel } from '../data'
 import { addDays, datesInRange, formatClock, isoDate, monthGrid, parseIso, startOfWeek } from '../lib/time'
 import { isSocialEvent, postEventLabel, rsvpOf, rsvpSummary } from '../lib/social'
 import { calendarWorkMarks, type CalendarWorkMark } from '../lib/workDates'
 import { eventVisibleTo } from '../lib/visibility'
 import { canEditPattern, expandOccurrences } from '../lib/recurrence'
+import { useWorkspacePeople } from '../lib/roster'
 import { useApp } from '../state/context'
 import type { CalendarPreset, CalendarScale, LeaveEntry, PatternOccurrence, RecurringPatternDraft, SisEvent, SocialPost, TeamId } from '../types'
 
@@ -109,6 +110,7 @@ export function CalendarPage() {
   const { state, persona, role, now, can, addEvent, updateEvent, requestPto, setCalendarDefaultPreset, setMainTab, setSubTab, openWorkItem, toggleSocialRsvp, savePatternException, saveRecurringPattern, archiveRecurringPattern } =
     useApp()
   const family = persona?.workspace === 'family'
+  const people = useWorkspacePeople()
   const [scale, setScale] = useState<CalendarScale>(defaultCalendarScale)
   const [cursor, setCursor] = useState(() => new Date())
   const [preset, setPreset] = useState<CalendarPreset>(state.workspaceData.calendarDefaultPreset)
@@ -1029,7 +1031,7 @@ export function CalendarPage() {
         <PatternEditor
           title="Edit entire pattern"
           draft={patternDraft.draft}
-          owners={TEAMMATES.filter((name) => name !== 'Alex Rivera' || persona?.workspace === 'family')}
+          owners={people}
           onChange={(draft) => setPatternDraft({ ...patternDraft, draft })}
           onSave={() => {
             saveRecurringPattern(patternDraft.draft, patternDraft.id)

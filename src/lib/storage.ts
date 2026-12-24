@@ -21,6 +21,9 @@ import {
   canonicalScope,
   canonicalTeamId,
 } from '../data'
+import { seedChatChannels } from './messages'
+import { normalizeStampMap } from './presence'
+import { normalizeImageSizePreset, normalizeMessageAutoDelete } from './storageGuard'
 import type {
   AccountSlice,
   ArchivedTask,
@@ -60,7 +63,7 @@ export const DEFAULT_SUB_TABS: Record<string, string> = {
   help: 'open',
   overflow: 'open',
   knowledge: 'library',
-  social: 'leaderboard',
+  social: 'messages',
   archive: 'checklists',
   settings: 'storage',
 }
@@ -116,7 +119,13 @@ export function blankWorkspaceData(workspaceName?: string): WorkspaceData {
     recurringPatterns: [],
     patternExceptions: [],
     reminderCheckoffs: [],
-    peopleProfiles: seedPeopleProfiles(),
+    peopleProfiles: [],
+    chatChannels: seedChatChannels(),
+    chatMessages: [],
+    chatReads: [],
+    imageSizePreset: 'standard',
+    defaultMessageAutoDelete: '30d',
+    presenceByUser: {},
   }
 }
 
@@ -557,7 +566,22 @@ function normalizeClearedWorkspace(raw: Partial<WorkspaceData>): WorkspaceData {
     recurringPatterns: raw.recurringPatterns ?? [],
     patternExceptions: raw.patternExceptions ?? [],
     reminderCheckoffs: raw.reminderCheckoffs ?? [],
-    peopleProfiles: (raw.peopleProfiles ?? seedPeopleProfiles()).map(migrateProfile),
+    peopleProfiles: (raw.peopleProfiles ?? []).map(migrateProfile),
+    chatChannels: (raw.chatChannels?.length ? raw.chatChannels : seedChatChannels()).map((channel) => ({
+      ...channel,
+      autoDelete: channel.autoDelete ? normalizeMessageAutoDelete(channel.autoDelete) : undefined,
+    })),
+    chatMessages: (raw.chatMessages ?? []).map((message) => ({
+      ...message,
+      body: message.deletedAt ? '' : message.body,
+      photoUrl: message.deletedAt ? undefined : message.photoUrl,
+      savedBy: [...new Set((message.savedBy ?? []).filter(Boolean))],
+      readBy: normalizeStampMap(message.readBy),
+    })),
+    chatReads: raw.chatReads ?? [],
+    imageSizePreset: normalizeImageSizePreset(raw.imageSizePreset),
+    defaultMessageAutoDelete: normalizeMessageAutoDelete(raw.defaultMessageAutoDelete),
+    presenceByUser: normalizeStampMap(raw.presenceByUser),
   }
 }
 
@@ -622,6 +646,21 @@ function normalizeWorkspace(
     patternExceptions: raw?.patternExceptions ?? seedPatternExceptions(),
     reminderCheckoffs: raw?.reminderCheckoffs ?? [],
     peopleProfiles: (raw?.peopleProfiles ?? seedPeopleProfiles()).map(migrateProfile),
+    chatChannels: (raw?.chatChannels?.length ? raw.chatChannels : seedChatChannels()).map((channel) => ({
+      ...channel,
+      autoDelete: channel.autoDelete ? normalizeMessageAutoDelete(channel.autoDelete) : undefined,
+    })),
+    chatMessages: (raw?.chatMessages ?? []).map((message) => ({
+      ...message,
+      body: message.deletedAt ? '' : message.body,
+      photoUrl: message.deletedAt ? undefined : message.photoUrl,
+      savedBy: [...new Set((message.savedBy ?? []).filter(Boolean))],
+      readBy: normalizeStampMap(message.readBy),
+    })),
+    chatReads: raw?.chatReads ?? [],
+    imageSizePreset: normalizeImageSizePreset(raw?.imageSizePreset),
+    defaultMessageAutoDelete: normalizeMessageAutoDelete(raw?.defaultMessageAutoDelete),
+    presenceByUser: normalizeStampMap(raw?.presenceByUser),
   }
 
   if (!raw?.tasks) {

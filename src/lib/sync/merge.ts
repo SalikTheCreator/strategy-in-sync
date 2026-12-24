@@ -1,7 +1,8 @@
-import type { WorkspaceData } from '../../types'
+import type { ChatMessage, WorkspaceData } from '../../types'
+import { mergeStampMaps } from '../presence'
 
 function stamp(item: Record<string, unknown>): number {
-  const value = item.updatedAt ?? item.archivedAt ?? item.createdAt ?? item.resolvedAt ?? 0
+  const value = item.updatedAt ?? item.archivedAt ?? item.createdAt ?? item.resolvedAt ?? item.lastReadAt ?? item.deletedAt ?? item.editedAt ?? 0
   return typeof value === 'number' ? value : 0
 }
 
@@ -29,6 +30,17 @@ function mergeById<T extends { id: string }>(localList: T[] | undefined, remoteL
     }
   }
   return [...map.values()]
+}
+
+function mergeChatMessages(localList: ChatMessage[] | undefined, remoteList: ChatMessage[] | undefined): ChatMessage[] {
+  const localById = new Map((localList ?? []).filter((item) => item?.id).map((item) => [item.id, item]))
+  const remoteById = new Map((remoteList ?? []).filter((item) => item?.id).map((item) => [item.id, item]))
+  return mergeById(localList, remoteList).map((message) => {
+    const local = localById.get(message.id)
+    const remote = remoteById.get(message.id)
+    if (!local || !remote) return { ...message, readBy: mergeStampMaps(message.readBy, undefined) }
+    return { ...message, readBy: mergeStampMaps(local.readBy, remote.readBy) }
+  })
 }
 
 export function isEmptyRemotePayload(payload: unknown): boolean {
@@ -74,17 +86,25 @@ export function mergeWorkspaceData(local: WorkspaceData, remote: Partial<Workspa
     'patternExceptions',
     'reminderCheckoffs',
     'peopleProfiles',
+    'chatChannels',
+    'chatMessages',
+    'chatReads',
   ]
   for (const key of arrayKeys) {
     const localValue = local[key]
     const remoteValue = remote[key]
     if (Array.isArray(localValue) || Array.isArray(remoteValue)) {
-      next[key] = mergeById(
-        (localValue as { id: string }[] | undefined) ?? [],
-        (remoteValue as { id: string }[] | undefined) ?? [],
+      next[key] = (
+        key === 'chatMessages'
+          ? mergeChatMessages(local.chatMessages, remote.chatMessages)
+          : mergeById(
+              (localValue as { id: string }[] | undefined) ?? [],
+              (remoteValue as { id: string }[] | undefined) ?? [],
+            )
       ) as never
     }
   }
+  next.presenceByUser = mergeStampMaps(local.presenceByUser, remote.presenceByUser)
   if (remote.purgedKnowledgeIds || local.purgedKnowledgeIds) {
     next.purgedKnowledgeIds = [...new Set([...(local.purgedKnowledgeIds ?? []), ...(remote.purgedKnowledgeIds ?? [])])]
   }

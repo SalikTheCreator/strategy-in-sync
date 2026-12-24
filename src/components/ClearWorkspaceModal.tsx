@@ -35,7 +35,7 @@ export function ClearWorkspaceModal({ onClose }: { onClose: () => void }) {
         </div>
         <p>
           This permanently clears sample and test items from this workspace: tasks, events, checklists, knowledge pages,
-          social posts, notifications, and archive items.
+          social posts, messages, points, people profiles, notifications, and archive items.
         </p>
         <p>
           These stay intact: your user account, login credentials, team members, roles, and the workspace Invite Code.

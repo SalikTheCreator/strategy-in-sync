@@ -1,4 +1,3 @@
-import { TEAMMATES } from '../data'
 import { WEEKDAY_PILLS } from '../lib/recurrence'
 import { isoDate } from '../lib/time'
 import type { RecurringPattern, RecurringPatternDraft } from '../types'
@@ -186,7 +185,7 @@ export function PatternEditor({
         <div className="field">
           <label htmlFor="pattern-owner">Owner / Person</label>
           <select id="pattern-owner" value={draft.owner} onChange={(event) => onChange({ ...draft, owner: event.target.value })}>
-            {(owners.length ? owners : TEAMMATES).map((name) => (
+            {(owners.length ? owners : [draft.owner]).map((name) => (
               <option key={name} value={name}>
                 {name}
               </option>

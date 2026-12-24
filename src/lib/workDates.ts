@@ -113,7 +113,8 @@ export function updateDueLabel(item: DatedWork): string | undefined {
   return `Update Due ${formatShortDate(item.updateDueDate)}${time}`
 }
 
-export function mentionNames(family: boolean): string[] {
+export function mentionNames(family: boolean, roster?: string[]): string[] {
+  if (roster?.length) return roster
   if (family) return ['Alex Rivera', 'Household']
   return ['Maya Chen', 'Elena Torres', 'Devon Brooks', 'Priya Patel', 'Jordan Lee', 'Samira Vance']
 }
