@@ -784,6 +784,8 @@ export type ShoutOutDraft = {
 }
 
 export type WorkspaceData = {
+  workspaceName?: string
+  clearedAt?: number
   events: SisEvent[]
   leaveRequests: LeaveEntry[]
   checklists: LiveChecklist[]

@@ -200,6 +200,7 @@ export function KnowledgePage() {
     addKnowledgeCategory,
     attachKnowledgeToTask,
     showToast,
+    workspaceLabel,
   } = useApp()
   const family = persona?.workspace === 'family'
   const workspace = persona?.workspace ?? 'team'
@@ -963,7 +964,7 @@ export function KnowledgePage() {
           <h2>
             Knowledge Library <BunnyCharmRow kinds={['boba', 'kitty', 'star']} />
           </h2>
-          <p>{family ? 'Household guides anyone can search, edit, and roll back.' : 'Northstar Ops guides anyone can search, edit, and roll back.'}</p>
+          <p>{family ? 'Household guides anyone can search, edit, and roll back.' : `${workspaceLabel} guides anyone can search, edit, and roll back.`}</p>
         </div>
         <button
           className="btn"

@@ -10,7 +10,9 @@ import {
 } from '../lib/checklistSync'
 import { can as canDo, effectiveDemoAllAccess, isDemoOverride, isLiveSyncMode, ROLE_LABELS, roleFor } from '../lib/permissions'
 import { normalizeNotificationPrefs } from '../lib/notifications'
-import { accountKey, emptyAccount, emptyWorkspace, loadState, newId, restoreDemoWorkspace, saveState, snapshotDemoWorkspace } from '../lib/storage'
+import { accountKey, blankWorkspaceData, emptyAccount, emptyWorkspace, loadState, newId, restoreDemoWorkspace, saveState, snapshotDemoWorkspace } from '../lib/storage'
+import { applyInviteToConnection, consumeInviteFromLocation } from '../lib/inviteLink'
+import { firstNameFrom, resolvedWorkspaceName } from '../lib/workspaceIdentity'
 import { addDays, isoDate } from '../lib/time'
 import { blocksToBody, emptyKnowledgeDraft, knowledgeCategoryForHelp, normalizeBlocks } from '../lib/knowledge'
 import { mentionNames, parseMentions, reminderNotifications, tabForWork } from '../lib/workDates'
@@ -78,11 +80,12 @@ function sessionExpired(session: Session, now: number): boolean {
 }
 
 function hydrateState(): PersistedState {
+  const invite = consumeInviteFromLocation()
   const loaded = loadState()
-  if (loaded.session && sessionExpired(loaded.session, Date.now())) {
-    return { ...loaded, session: null, mainTab: 'checklists' }
-  }
-  return loaded
+  const expired = Boolean(loaded.session && sessionExpired(loaded.session, Date.now()))
+  const next = expired ? { ...loaded, session: null, mainTab: 'checklists' as const } : loaded
+  if (invite && !next.session) return { ...next, storageMode: invite.storageMode }
+  return next
 }
 
 function personaFromSession(session: Session | null): Persona | null {
@@ -91,7 +94,7 @@ function personaFromSession(session: Session | null): Persona | null {
     return {
       id: 'maya',
       name: session.displayName,
-      firstName: session.firstName,
+      firstName: session.firstName || firstNameFrom(session.displayName),
       email: session.email,
       username: session.email,
       roleLabel: session.roleLabel,
@@ -102,7 +105,12 @@ function personaFromSession(session: Session | null): Persona | null {
       teams: ['timekeeping', 'incidents'],
     }
   }
-  return PERSONAS.find((persona) => persona.id === session.personaId) ?? null
+  const persona = PERSONAS.find((entry) => entry.id === session.personaId) ?? null
+  if (!persona) return null
+  if (session.displayName && session.displayName !== persona.name) {
+    return { ...persona, name: session.displayName, firstName: session.firstName || firstNameFrom(session.displayName) }
+  }
+  return persona
 }
 
 function currentKey(session: Session | null): string {
@@ -285,7 +293,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [knowledgePrefill, setKnowledgePrefill] = useState<KnowledgeDraft | null>(null)
   const [socialFocus, setSocialFocus] = useState<string | null>(null)
   const [profileName, setProfileName] = useState<string | null>(null)
-  const [connection, setConnection] = useState<SyncConnection>(() => loadConnection())
+  const inviteLaunch = consumeInviteFromLocation()
+  const [inviteWelcome] = useState(() => Boolean(inviteLaunch && !loadState().session))
+  const [connection, setConnection] = useState<SyncConnection>(() => {
+    const loaded = loadConnection()
+    if (inviteLaunch && !loadState().session) return applyInviteToConnection(loaded, inviteLaunch)
+    return loaded
+  })
   const [members, setMembers] = useState<WorkspaceMember[]>([])
   const applyingRemote = useRef(false)
   const saveTimer = useRef<number | null>(null)
@@ -543,6 +557,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         status: 'connecting',
         error: '',
       })
+      setState((current) => ({
+        ...current,
+        workspaceData: { ...current.workspaceData, workspaceName: input.workspaceName },
+      }))
     },
     [patchConnection],
   )
@@ -573,11 +591,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     applyingRemote.current = true
     lastAppliedRevision.current = remote.revision
+    const merged = mergeWorkspaceData(workspaceRef.current, payload)
     setState((current) => ({
       ...current,
       workspaceData: mergeWorkspaceData(current.workspaceData, payload),
     }))
-    lastSavedJson.current = JSON.stringify(mergeWorkspaceData(workspaceRef.current, payload))
+    lastSavedJson.current =
+      (workspaceRef.current.clearedAt ?? 0) > (payload.clearedAt ?? 0) ? '' : JSON.stringify(merged)
+    if (merged.workspaceName) patchConnection({ workspaceName: merged.workspaceName })
     window.setTimeout(() => {
       applyingRemote.current = false
     }, 80)
@@ -596,11 +617,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const result = await adapter.listMembers(token, connection.workspaceId)
     setMembers((current) => (JSON.stringify(current) === JSON.stringify(result.members) ? current : result.members))
     if (result.inviteCode) patchConnection({ inviteCode: result.inviteCode })
+    if (result.workspaceName) {
+      patchConnection({ workspaceName: result.workspaceName })
+      setState((current) =>
+        current.workspaceData.workspaceName === result.workspaceName
+          ? current
+          : { ...current, workspaceData: { ...current.workspaceData, workspaceName: result.workspaceName } },
+      )
+    }
     const me = result.members.find((entry) => entry.userId === liveSession?.userId)
-    if (me && liveSession && me.role !== liveSession.role) {
+    if (me && liveSession && (me.role !== liveSession.role || me.displayName !== liveSession.displayName)) {
       setState((current) =>
         current.session
-          ? { ...current, session: { ...current.session, role: me.role, roleLabel: ROLE_LABELS[me.role] } }
+          ? {
+              ...current,
+              session: {
+                ...current.session,
+                role: me.role,
+                roleLabel: ROLE_LABELS[me.role],
+                displayName: me.displayName || current.session.displayName,
+                firstName: firstNameFrom(me.displayName || current.session.displayName),
+              },
+            }
           : current,
       )
     }
@@ -635,10 +673,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applyLiveSession({
         userId: result.user.id,
         email: result.user.email,
-        displayName: result.user.displayName || input.displayName,
+        displayName: input.displayName.trim() || result.user.displayName,
         role: result.role ?? workspace.role ?? (input.inviteCode ? 'employee' : 'super_user'),
         workspaceId: workspace.id,
-        workspaceName: workspace.name,
+        workspaceName: workspace.name || input.workspaceName || '',
         inviteCode: workspace.inviteCode,
         token: result.token,
       })
@@ -647,19 +685,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const liveSignIn = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, displayName?: string) => {
       const adapter = adapterFor(state.storageMode, connection)
       if (!adapter?.signIn) throw new Error('Choose Cloud Sync or Self-Hosted first.')
-      const result = await adapter.signIn(email, password)
+      const result = await adapter.signIn(email, password, displayName)
       let workspace = result.workspaces?.[0] ?? result.workspace
       if (!workspace && adapter.createWorkspace) {
-        workspace = await adapter.createWorkspace(result.token, connection.workspaceName || 'Northstar Ops', result.user.displayName, result.user.email)
+        workspace = await adapter.createWorkspace(
+          result.token,
+          connection.workspaceName || 'Workspace',
+          displayName?.trim() || result.user.displayName,
+          result.user.email,
+        )
       }
       if (!workspace) throw new Error('No workspace found. Create one or join with an invite code.')
       applyLiveSession({
         userId: result.user.id,
         email: result.user.email,
-        displayName: result.user.displayName,
+        displayName: displayName?.trim() || result.user.displayName,
         role: workspace.role ?? 'employee',
         workspaceId: workspace.id,
         workspaceName: workspace.name,
@@ -730,6 +773,90 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await refreshMembers()
     },
     [adapterFor, connection, refreshMembers, state.storageMode],
+  )
+
+  const canClearWorkspace = role === 'super_user' || (!isLiveSyncMode(state.storageMode) && state.demoAllAccess)
+
+  const clearWorkspaceData = useCallback(async () => {
+    if (!canClearWorkspace) throw new Error('Only a Super User can clear workspace data.')
+    const blank = blankWorkspaceData(state.workspaceData.workspaceName || connection.workspaceName)
+    workspaceRef.current = blank
+    lastSavedJson.current = ''
+    setState((current) => {
+      const accounts = Object.fromEntries(
+        Object.entries(current.accounts).map(([key, slice]) => [
+          key,
+          { ...slice, checklistDone: {}, customChecklists: [], extraItems: {}, ptoDecisions: {}, checklistDrafts: {} },
+        ]),
+      )
+      return {
+        ...current,
+        accounts,
+        workspaceData: blank,
+        checklistDone: {},
+        customChecklists: [],
+        extraItems: {},
+        ptoDecisions: {},
+        checklistDrafts: {},
+      }
+    })
+    if (isLiveSyncMode(state.storageMode) && liveSession?.workspaceId && tokenRef.current) {
+      const adapter = adapterFor(state.storageMode, connection)
+      if (adapter?.saveState) {
+        const saved = await adapter.saveState(tokenRef.current, liveSession.workspaceId, connection.lastRevision, blank)
+        lastSavedJson.current = JSON.stringify(blank)
+        lastAppliedRevision.current = saved.revision
+        patchConnection({ lastRevision: saved.revision, lastSyncedAt: Date.now(), status: 'live', error: '' })
+      }
+    }
+    setToast({ message: 'Workspace data cleared. Your account, members, and invite code are unchanged.', undo: false })
+  }, [adapterFor, canClearWorkspace, connection, liveSession?.workspaceId, patchConnection, state.storageMode, state.workspaceData.workspaceName])
+
+  const renameWorkspace = useCallback(
+    async (name: string) => {
+      const nextName = name.trim()
+      if (!nextName) throw new Error('Enter a workspace name.')
+      const live = isLiveSyncMode(state.storageMode)
+      if (live && role !== 'admin' && role !== 'super_user') throw new Error('Only Admins and Super Users can rename the workspace.')
+      if (!live && !state.demoAllAccess && role !== 'admin' && role !== 'super_user' && role !== 'personal') {
+        throw new Error('Only Admins and Super Users can rename the workspace.')
+      }
+      setState((current) => ({ ...current, workspaceData: { ...current.workspaceData, workspaceName: nextName } }))
+      patchConnection({ workspaceName: nextName })
+      if (live && liveSession?.workspaceId && tokenRef.current) {
+        const adapter = adapterFor(state.storageMode, connection)
+        if (adapter?.renameWorkspace) {
+          const workspace = await adapter.renameWorkspace(tokenRef.current, liveSession.workspaceId, nextName)
+          patchConnection({ workspaceName: workspace.name || nextName })
+        }
+      }
+      setToast({ message: `Workspace renamed to ${nextName}.`, undo: false })
+    },
+    [adapterFor, connection, liveSession?.workspaceId, patchConnection, role, state.demoAllAccess, state.storageMode],
+  )
+
+  const updateDisplayName = useCallback(
+    async (displayName: string) => {
+      const nextName = displayName.trim()
+      if (!nextName) throw new Error('Enter a display name.')
+      setState((current) =>
+        current.session
+          ? {
+              ...current,
+              session: { ...current.session, displayName: nextName, firstName: firstNameFrom(nextName) },
+            }
+          : current,
+      )
+      if (isLiveSyncMode(state.storageMode) && liveSession?.workspaceId && tokenRef.current) {
+        const adapter = adapterFor(state.storageMode, connection)
+        if (adapter?.updateDisplayName) {
+          await adapter.updateDisplayName(tokenRef.current, liveSession.workspaceId, nextName)
+          await refreshMembers()
+        }
+      }
+      setToast({ message: 'Display name saved.', undo: false })
+    },
+    [adapterFor, connection, liveSession?.workspaceId, refreshMembers, state.storageMode],
   )
 
   useEffect(() => {
@@ -868,6 +995,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       testConnection,
       liveSignUp,
       liveSignIn,
+      inviteWelcome,
+      prefillInviteCode: inviteLaunch?.inviteCode ?? '',
+      workspaceLabel: resolvedWorkspaceName({
+        storageMode: state.storageMode,
+        persona,
+        connection,
+        workspaceData: state.workspaceData,
+      }),
+      canClearWorkspace,
+      clearWorkspaceData,
+      renameWorkspace,
+      updateDisplayName,
       createLiveWorkspace,
       joinLiveWorkspace,
       refreshMembers,
@@ -875,7 +1014,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeMember,
       setTeamLabel: (teamId, label) =>
         setState((current) => ({ ...current, teamLabels: { ...current.teamLabels, [teamId]: label } })),
-      exportWorkspace: () => downloadBackup(buildBackup(connection.workspaceName || 'Northstar Ops', state.workspaceData)),
+      exportWorkspace: () =>
+        downloadBackup(
+          buildBackup(
+            resolvedWorkspaceName({
+              storageMode: state.storageMode,
+              persona,
+              connection,
+              workspaceData: state.workspaceData,
+            }),
+            state.workspaceData,
+          ),
+        ),
       importWorkspace: (workspaceData) => setState((current) => ({ ...current, workspaceData })),
       setMainTab: (mainTab: MainTabId) => {
         const dirty = Object.values(liveSlice.checklistDrafts ?? {}).some((draft) => draftIsDirty(draft))
@@ -3389,7 +3539,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
       },
     }
-  }, [adapterFor, allowed, changeMemberRole, connection, createLiveWorkspace, demoOpen, joinLiveWorkspace, knowledgePrefill, knowledgeSession, lastArchive, liveSignIn, liveSignUp, liveSession, liveSlice, members, now, patchConnection, pendingNav, persona, profileName, refreshMembers, removeMember, role, signInCustom, signInPersona, socialFocus, state, testConnection, toast, updateSlice, updateWorkspace, workFocus])
+  }, [adapterFor, allowed, canClearWorkspace, changeMemberRole, clearWorkspaceData, connection, createLiveWorkspace, demoOpen, inviteLaunch, inviteWelcome, joinLiveWorkspace, knowledgePrefill, knowledgeSession, lastArchive, liveSignIn, liveSignUp, liveSession, liveSlice, members, now, patchConnection, pendingNav, persona, profileName, refreshMembers, removeMember, renameWorkspace, role, signInCustom, signInPersona, socialFocus, state, testConnection, toast, updateDisplayName, updateSlice, updateWorkspace, workFocus])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }

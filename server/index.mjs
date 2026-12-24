@@ -334,7 +334,7 @@ async function handle(req, res) {
     } else {
       workspace = {
         id: newId('ws'),
-        name: String(body.workspaceName || 'Northstar Ops').trim() || 'Northstar Ops',
+        name: String(body.workspaceName || 'Workspace').trim() || 'Workspace',
         inviteCode: inviteCode(),
         createdBy: user.id,
         createdAt: now(),
@@ -363,6 +363,11 @@ async function handle(req, res) {
     if (!user || !verifyPassword(password, user.passwordHash)) {
       send(res, 401, { error: 'Email or password did not match.' })
       return
+    }
+    const displayName = String(body.displayName || '').trim()
+    if (displayName) {
+      user.displayName = displayName
+      saveStore()
     }
     const token = issueSession(user.id)
     const memberships = store.members
@@ -407,7 +412,7 @@ async function handle(req, res) {
     const body = await readBody(req)
     const workspace = {
       id: newId('ws'),
-      name: String(body.name || 'Northstar Ops').trim() || 'Northstar Ops',
+      name: String(body.name || 'Workspace').trim() || 'Workspace',
       inviteCode: inviteCode(),
       createdBy: user.id,
       createdAt: now(),
@@ -446,7 +451,54 @@ async function handle(req, res) {
   if (membersMatch && req.method === 'GET') {
     const access = requireMember(req, res, url, membersMatch[1])
     if (!access) return
-    send(res, 200, { members: membersFor(membersMatch[1]), inviteCode: ROLE_RANK[access.member.role] >= ROLE_RANK.admin ? store.workspaces.find((entry) => entry.id === membersMatch[1])?.inviteCode : undefined })
+    const workspace = store.workspaces.find((entry) => entry.id === membersMatch[1])
+    send(res, 200, {
+      members: membersFor(membersMatch[1]),
+      inviteCode: ROLE_RANK[access.member.role] >= ROLE_RANK.admin ? workspace?.inviteCode : undefined,
+      workspaceName: workspace?.name,
+    })
+    return
+  }
+
+  const workspaceMatch = pathname.match(/^\/api\/workspaces\/([^/]+)$/)
+  if (workspaceMatch && req.method === 'PATCH') {
+    const access = requireMember(req, res, url, workspaceMatch[1])
+    if (!access) return
+    if (ROLE_RANK[access.member.role] < ROLE_RANK.admin) {
+      send(res, 403, { error: 'Only Admins and Super Users can rename the workspace.' })
+      return
+    }
+    const body = await readBody(req)
+    const name = String(body.name || '').trim()
+    if (!name) {
+      send(res, 400, { error: 'Enter a workspace name.' })
+      return
+    }
+    const workspace = store.workspaces.find((entry) => entry.id === workspaceMatch[1])
+    if (!workspace) {
+      send(res, 404, { error: 'Workspace not found.' })
+      return
+    }
+    workspace.name = name
+    saveStore()
+    send(res, 200, { workspace: workspacePayload(workspace, access.member) })
+    return
+  }
+
+  const profileMatch = pathname.match(/^\/api\/workspaces\/([^/]+)\/profile$/)
+  if (profileMatch && req.method === 'PATCH') {
+    const access = requireMember(req, res, url, profileMatch[1])
+    if (!access) return
+    const body = await readBody(req)
+    const displayName = String(body.displayName || '').trim()
+    if (!displayName) {
+      send(res, 400, { error: 'Enter a display name.' })
+      return
+    }
+    access.user.displayName = displayName
+    saveStore()
+    broadcast(profileMatch[1], { type: 'members', members: membersFor(profileMatch[1]) })
+    send(res, 200, { user: publicUser(access.user) })
     return
   }
 

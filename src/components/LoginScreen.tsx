@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { BunnyCharm } from './BunnyMarks'
 import { ConnectPanel } from './ConnectPanel'
+import { InstallAppControl } from './InstallAppControl'
 import { PERSONAS, SESSION_TIMEOUTS } from '../data'
 import { useApp } from '../state/context'
 import type { SessionTimeoutId } from '../types'
 
 export function LoginScreen() {
-  const { state, toggleTheme, setSessionTimeout, signInPersona, signInCustom } = useApp()
+  const { state, toggleTheme, setSessionTimeout, signInPersona, signInCustom, inviteWelcome, workspaceLabel } = useApp()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [passkey, setPasskey] = useState(false)
@@ -31,7 +32,7 @@ export function LoginScreen() {
           <BunnyCharm kind="unicorn" />
           <div className="brand-copy">
             <strong>Strategy in Sync</strong>
-            <span>Northstar Ops workspace</span>
+            <span>{localish ? 'Northstar Ops workspace' : `${workspaceLabel} workspace`}</span>
           </div>
         </div>
         <button className="icon-btn" type="button" onClick={toggleTheme} aria-label="Toggle theme">
@@ -54,6 +55,13 @@ export function LoginScreen() {
         </section>
 
         <section className="card login-card">
+          <InstallAppControl variant="banner" />
+          {inviteWelcome ? (
+            <p className="invite-banner" role="status">
+              You've been invited to join a workspace! Enter your Display Name, Email, and Password below to join as a
+              Standard Employee.
+            </p>
+          ) : null}
           <h2>
             Sign in <BunnyCharm kind="boba" />
           </h2>
@@ -163,6 +171,9 @@ export function LoginScreen() {
             </div>
           ) : null}
         </section>
+      </div>
+      <div className="login-install">
+        <InstallAppControl variant="compact" />
       </div>
     </div>
   )

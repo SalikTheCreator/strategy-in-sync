@@ -4,7 +4,7 @@
 
 **Live demo:** [https://strategy-in-sync.apps.grok.bot](https://strategy-in-sync.apps.grok.bot)
 
-> **Active Work in Progress.** Strategy in Sync is actively evolving. The public preview stores demo data in your browser via `localStorage`. **Demo All-Access Mode** is on by default in Settings so visitors can try every persona and workflow.
+> **Active Work in Progress.** Strategy in Sync is actively evolving. **Local / Demo Mode** stores sample data in your browser via `localStorage`. **Demo All-Access Mode** is on by default in Settings so visitors can try every persona and workflow. Live multi-user sync is available when you connect Cloud Sync or a self-hosted server.
 
 All people, teams, and company details in this repository are fictional. Sample data uses the **Northstar Ops** workspace.
 
@@ -20,6 +20,142 @@ SiS is built for the **lowest common denominator** first:
 - **Simple Mode** by default, with optional **Power-User / Manager** depth layered underneath
 
 Family Mode keeps household language (`Request Time Off`, Home / Family categories). The team workspace keeps PTO, coverage, and reporting-manager fields.
+
+---
+
+## Install as an App (Windows, Android & iPhone)
+
+Strategy in Sync is a Progressive Web App. You can install it as a standalone app on your computer or phone, with **no App Store** and **no extra download**. After install, it opens in its own window, sits on the taskbar or home screen, and **updates automatically** the next time you open it.
+
+### Windows (Chrome or Edge)
+
+1. Open Strategy in Sync in Chrome or Microsoft Edge.
+2. Click the **Install** icon in the address bar, or use the in-app **Install App** button in the header, on the sign-in screen, or in **Settings → Appearance**.
+3. Confirm **Install**. SiS then launches from the Start menu or taskbar like any other desktop app.
+
+### Android (Chrome)
+
+1. Open Strategy in Sync in Chrome.
+2. Tap **Install App** when it appears in the app, or open the browser menu and choose **Install app** / **Add to Home screen**.
+3. Confirm. SiS appears on your home screen and opens full-screen.
+
+### iPhone (Safari)
+
+1. Open Strategy in Sync in Safari.
+2. Tap **Share**.
+3. Tap **Add to Home Screen**, then **Add**.
+4. Open SiS from the new home-screen icon. It runs as a standalone app.
+
+You can also tap **Install on Windows / Phone** in **Settings → Appearance** for the same steps inside the app.
+
+---
+
+## Live Multi-User Sync & Setup
+
+The sign-in screen and **Settings → Storage & Sync** offer four connection modes. Pick the one that matches how your household or team wants to share a workspace. Connection URL and key fields stay **masked**, with **Show / Hide** toggles, so you can paste credentials during a screen share without exposing them.
+
+Plain-English steps for every option live in [`docs/SETUP-GUIDES.md`](docs/SETUP-GUIDES.md). The same guide opens in the app from **Setup Guide**.
+
+### 1. Local / Demo Mode
+
+Zero setup. Use this to try Strategy in Sync immediately, or keep a private copy on one browser.
+
+1. Open the app and choose **Local / Demo Mode**.
+2. Click a 1-click persona, or type a demo email and any password.
+3. Checklists, calendar, and settings stay in this browser.
+
+Demo All-Access Mode stays available in **Settings → Permissions** so you can try every role.
+
+### 2. Cloud Sync via Supabase Free Tier
+
+Use this when two or more people need the same live workspace.
+
+1. Create a free account at [https://supabase.com](https://supabase.com) and start a new project. The free tier is enough for a small team.
+2. Open the **SQL Editor**, paste the entire contents of [`supabase/schema.sql`](supabase/schema.sql), and run it once.
+3. Open **Project Settings → API**. Copy the **Project URL** and the **anon public** key.
+4. In Strategy in Sync, choose **Cloud Sync**, paste those values (Show / Hide keeps them masked), and click **Test Connection**.
+5. Sign up with a display name, email, and a password of at least 8 characters. The first person who creates a workspace becomes **Super User**.
+6. Open **Settings → Team & Roles** and click **Copy Invite Link**. Send that 1-click link to your partner or team. Teammates who open it get the connection details and Invite Code filled in, then join as a **Standard Employee**. You can also copy the Invite Code alone.
+7. If this Cloud Sync project was created earlier, paste `supabase/schema.sql` into the SQL editor again so workspace rename, display-name updates, invite-code protection, and safer workspace saves are added.
+
+Optional: copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` if you want those values prefilled. You can also paste them in the UI.
+
+Live updates appear for everyone in the workspace without refreshing the page.
+
+### 3. Self-Hosted / LAN + Tailscale
+
+Use this when you want the workspace to stay on a computer you control.
+
+```bash
+npm install
+npm run server
+```
+
+The server listens on port **4789**. Leave that window open.
+
+- **Same Wi-Fi:** find the host computer’s local IP (for example `192.168.1.50`). On another device, choose **Self-Hosted / LAN** and enter `http://192.168.1.50:4789`.
+- **Across locations with Tailscale:** install Tailscale on both devices, keep `npm run server` running, and enter the host’s Tailscale IP, such as `http://100.x.y.z:4789`.
+
+Then **Test Connection**, **Sign Up**, and share the Invite Link from **Settings → Team & Roles**.
+
+### 4. Shared Folder JSON Backup
+
+Use this when you want a simple copy in a shared folder such as Google Drive, Dropbox, MEGA, or Syncthing.
+
+1. Choose **Shared Folder / Backup**, or open **Settings → Storage & Sync**.
+2. Click **Export Workspace (.json)** and save the file into the shared folder.
+3. On the other device, click **Import Workspace (.json)**, review the backup summary, and confirm only if you want to replace the working copy on that device.
+
+Export a fresh backup before importing if you still need the current copy.
+
+---
+
+## Newest features
+
+These capabilities landed after the earlier demo syncs. Sample names stay fictional **Northstar Ops**.
+
+### 4-tier real access control
+
+Live Cloud Sync and Self-Hosted modes enforce four roles:
+
+| Role | What they can do |
+| --- | --- |
+| **Standard Employee** | Own checklists, notes, and events; view team calendar and Knowledge; request PTO and shift swaps; claim Overflow; ask for help; post in Social; edit Knowledge pages |
+| **Manager** | Everything above, plus approve PTO and swaps, set Update Due and Deadline dates, delegate work, archive items, customize calendar defaults, and close Employee of the Month voting |
+| **Admin** | Everything above, plus invite or remove members, assign roles up to Manager, rename teams, set session timeout, and take part in dual-manager permanent Purge |
+| **Super User** | Full ownership: promote or demote Admins, manage sync settings, export full backups, rename the workspace, and override workspace policies |
+
+**Settings → Team & Roles** is the control room for live workspaces:
+
+- Edit the **Workspace Name** (Admins and Super Users). The name appears under Strategy in Sync in the header.
+- Edit your **Display Name**. Anyone can update theirs here or in a People Profile.
+- Copy the Invite Code or the 1-click **Copy Invite Link**.
+- Review members and assign roles you are allowed to grant.
+
+**Super User `Start Fresh (Clear Workspace Data)`** lives in **Settings → Storage & Sync**. It uses a multi-step confirmation: review the workspace and backend, check the understanding box, type `CLEAR WORKSPACE`, then confirm. Sample and test items are cleared. The account, members, roles, and Invite Code stay intact.
+
+Local / Demo Mode can still turn on **Demo All-Access Mode**. Live modes keep that override off and enforce the role map in `src/lib/permissions.ts`.
+
+### Masked connection URL & key inputs
+
+Cloud Sync Project URL, Anon Key, and Self-Hosted Server URL fields are masked by default. Use the **Show / Hide** eye toggle when you need to check a value, then hide it again before sharing your screen.
+
+### Recurring Schedule Patterns & Single-Day Exceptions
+
+From **Calendar** or **Schedule → Team Availability**, add a work pattern or a timed reminder:
+
+- Repeat **Daily**, **Weekly**, **Bi-weekly**, or **Monthly**
+- Keep the series going with **repeat until cancelled**, or give it an end date
+- Open one occurrence and **edit or skip a single day** without breaking the rest of the series
+- Edit or delete the entire pattern when the regular hours themselves change
+
+### Private / Shared Timed Reminders
+
+Reminders can stay **Private (Only Me)** or be **Shared** with the workspace. Due reminders appear on Today, and live browser alerts fire when you allow notifications. **Settings → Notifications** includes **Test Reminder Alert**.
+
+### People Profiles & Schedule → Team Availability
+
+Click a teammate’s name to open a **People Profile** with role, team, time zone, local time, weekly hours, upcoming PTO, and a short bio. **Schedule → Team Availability** shows who is working, off shift, or on approved PTO for the week, so coverage stays readable at a glance.
 
 ---
 
@@ -48,7 +184,7 @@ Family Mode keeps household language (`Request Time Off`, Home / Family categori
 
 ### Personal Checklists + live cross-tab sync
 
-**Today** mixes personal checklist items with live synced work from **Active Work**, **Overflow**, **Ask for Help**, and **Social RSVPs**. Synced items stay tied to their source tab.
+**Today** mixes personal checklist items with live synced work from **Active Work**, **Overflow**, **Ask for Help**, **Social RSVPs**, and timed reminders. Synced items stay tied to their source tab.
 
 - `Update Needed` badges appear when a Start Date / Deadline / Update Due check-in is waiting on a dated note
 - Manager **Delegate** adds `Delegated by [Manager]` on the teammate’s Today list
@@ -63,7 +199,7 @@ Family Mode keeps household language (`Request Time Off`, Home / Family categori
 
 **Calendar** is the scan view. Month, Week, and Day share one Calendar. Click the date heading to jump by Month, Year, or Date.
 
-One-click preset filters sit above sub-team toggles: `All`, `Big Events Only`, `PTO & Coverage`, `Holidays`, `Deadlines & Updates`, opt-in `Social Events`, and `Private Only`. Events keep `P1`–`P4` priority colors. Leave shows Approved vs. Pending badges. Deadline and update check-in marks open the related task.
+One-click preset filters sit above sub-team toggles: `All`, `Big Events Only`, `PTO & Coverage`, `Holidays`, `Deadlines & Updates`, opt-in `Social Events`, and `Private Only`. Events keep `P1`–`P4` priority colors. Leave shows Approved vs. Pending badges. Deadline and update check-in marks open the related task. Recurring work hours and reminders appear on the same calendar.
 
 On a phone, Month view uses a compact day grid with color dots and a selected-day agenda under the calendar.
 
@@ -75,9 +211,10 @@ On a phone, Month view uses a compact day grid with color dots and a selected-da
 
 *Mobile Month: compact day squares with color dots, Thursday December 24 selected, and the day’s agenda starting underneath.*
 
-**Schedule** is the input hub. Sub-tabs cover `Schedule Sheet`, `PTO & Leave`, `Shift Swaps`, and `Approvals`.
+**Schedule** is the input hub. Sub-tabs cover `Schedule Sheet`, `Team Availability`, `PTO & Leave`, `Shift Swaps`, and `Approvals`.
 
 - **Schedule Sheet** is the spreadsheet-style list of events, holidays, leave, and tasks, with `+ Add row` and `More ▾` menus
+- **Team Availability** shows weekly hours, time zones, and PTO, and is where you add or edit schedule patterns
 - **PTO & Leave** handles requests and coverage notes
 - **+ Post Shift** posts a shift as **Cover**, **Swap**, or **Cover or Swap**
 - **Approvals** is the manager queue for pending leave and shift offers, with dual-employee overtime / pay-policy guardrails before a swap or cover is finalized
@@ -142,7 +279,7 @@ The dedicated **Social** tab keeps helper points and coworker life in one place.
 
 ### Notification Center & Archive
 
-The header **Bell** opens a Notification Center drawer with `@Mentions`, `Update Needed`, `Deadlines`, `Task & Help Activity`, `PTO & Swaps`, and `Knowledge`. Settings → Notifications stores per-category preferences for In-App Bell, Auto-Add to Today, Push (plus a test), and Sound.
+The header **Bell** opens a Notification Center drawer with `@Mentions`, `Update Needed`, `Deadlines`, `Task & Help Activity`, `PTO & Swaps`, `Knowledge`, and `Reminders`. Settings → Notifications stores per-category preferences for In-App Bell, Auto-Add to Today, Push (plus a test), and Sound.
 
 ![Notification Center Bell drawer with mention alerts](docs/screenshots/notifications-and-mentions.png)
 
@@ -158,7 +295,10 @@ On a phone, the main tabs collapse to a thumb-friendly bottom bar, with Ask for 
 
 | Area | What you can try |
 | --- | --- |
-| Sign-in | 1-click personas, session timeout, and storage-mode choices on the login screen |
+| Install | Standalone PWA on Windows, Android, and iPhone, with automatic updates |
+| Sign-in | 1-click personas, session timeout, and four connection modes on the login screen |
+| Live sync | Cloud Sync, Self-Hosted / LAN + Tailscale, Shared Folder JSON backup, and 1-click Invite Links |
+| Access control | Standard Employee, Manager, Admin, and Super User, with Settings → Team & Roles |
 | Design styles | Classic Clean, Compact Pro, Soft Studio, and Bunny Cafe, each in Light and Dark |
 | Modes | Simple Mode by default; Power-User / Manager Mode for extra fields |
 | Checklists | Live sync from Active Work, Overflow, Ask for Help, mentions, Social RSVPs, and timed reminders; staged Save / Undo; rollover |
@@ -168,11 +308,11 @@ On a phone, the main tabs collapse to a thumb-friendly bottom bar, with Ask for 
 | Overflow & Help | Bounties, attached guides, Needs Documentation close-out, points |
 | Knowledge | Full-page reader and block editor, Ctrl+V screenshots, TOC, version diffs, rollback, archive |
 | Social | Leaderboard, Gift Points, hobby clubs, events and RSVPs, shout-outs, confidential EOM voting |
-| Notifications | Header Bell drawer and per-category Settings preferences |
+| Notifications | Header Bell drawer, reminder alerts, and per-category Settings preferences |
 | Archive | Restore, export, dual-manager permanent delete, including Knowledge pages |
-| Settings | Design style, theme, accent, storage, session, workspace mode, notifications, Demo All-Access |
+| Settings | Design style, theme, accent, Install App, storage, Team & Roles, session, workspace mode, notifications, Demo All-Access |
 
-In **Local / Demo Mode**, session, theme, design style, events, leave, swaps, tasks, checklists, knowledge, social posts, points, notifications, and archive persist in this browser’s `localStorage`. **Cloud Sync**, **Self-Hosted / LAN**, and **Shared Folder / Backup** are real connection modes on this live-sync branch.
+In **Local / Demo Mode**, session, theme, design style, events, leave, swaps, tasks, checklists, knowledge, social posts, points, notifications, reminders, and archive persist in this browser’s `localStorage`. **Cloud Sync** and **Self-Hosted / LAN** keep a live shared copy. **Shared Folder / Backup** moves a validated JSON workspace copy between devices.
 
 ### Demo personas
 
@@ -192,35 +332,9 @@ Any password works in this demo. Turn **Demo All-Access Mode** off in Settings �
 
 ---
 
-## Running Live Multi-User Sync
-
-This branch adds four connection modes on the sign-in screen and in **Settings → Storage & Sync**:
-
-1. **Local / Demo Mode** — instant offline use and 1-click personas
-2. **Cloud Sync** — free hosted backend with email sign-in, invite codes, and live workspace sync
-3. **Self-Hosted / LAN** — `npm run server` on port `4789`, reachable on home Wi-Fi or Tailscale
-4. **Shared Folder / Backup** — export and import a validated JSON workspace copy
-
-Plain-English steps for every option live in [`docs/SETUP-GUIDES.md`](docs/SETUP-GUIDES.md). The same guide opens in the app from **Setup Guide**.
-
-Copy `.env.example` to `.env` only if you want default Cloud Sync URL and key values. You can also paste those values in the UI.
-
-```bash
-npm install
-npm run dev
-```
-
-In a second terminal, start the private server when you want Self-Hosted mode:
-
-```bash
-npm run server
-```
-
-Then open `http://127.0.0.1:5173`, choose **Self-Hosted / LAN**, and use Server URL `http://127.0.0.1:4789`.
-
 ## What’s planned next
 
-Upcoming polish after live sync:
+Upcoming polish after live sync and installable app support:
 
 1. **Excel/CSV import** for teams migrating off spreadsheets
 2. **Deeper reporting and analytics**, plus ongoing UX polish from real-world testing
@@ -242,13 +356,14 @@ npm run build
 npm run server
 ```
 
-Preview a production build with `npm run preview`. See **Running Live Multi-User Sync** above and [`docs/SETUP-GUIDES.md`](docs/SETUP-GUIDES.md) for Cloud Sync and self-hosted steps.
+Preview a production build with `npm run preview`. The production build is the installable PWA. See **Install as an App**, **Live Multi-User Sync & Setup**, and [`docs/SETUP-GUIDES.md`](docs/SETUP-GUIDES.md) for the full visitor steps.
 
 ### Tech stack
 
 - React 19 + TypeScript
 - Vite
 - oxlint
+- Progressive Web App manifest and service worker
 - Browser `localStorage` for Local / Demo Mode
 - Optional Cloud Sync client and a lightweight Node self-hosted server
 

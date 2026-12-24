@@ -58,12 +58,17 @@ export type SyncAdapter = {
     workspaceName?: string
     inviteCode?: string
   }) => Promise<AuthResult>
-  signIn?: (email: string, password: string) => Promise<AuthResult>
+  signIn?: (email: string, password: string, displayName?: string) => Promise<AuthResult>
   signOut?: (token: string) => Promise<void>
   me?: (token: string) => Promise<{ user: AuthUser; workspaces: WorkspaceInfo[] }>
   createWorkspace?: (token: string, name: string, displayName: string, email: string) => Promise<WorkspaceInfo>
   joinWorkspace?: (token: string, inviteCode: string, displayName: string, email: string) => Promise<WorkspaceInfo>
-  listMembers?: (token: string, workspaceId: string) => Promise<{ members: WorkspaceMember[]; inviteCode?: string }>
+  listMembers?: (
+    token: string,
+    workspaceId: string,
+  ) => Promise<{ members: WorkspaceMember[]; inviteCode?: string; workspaceName?: string }>
+  renameWorkspace?: (token: string, workspaceId: string, name: string) => Promise<WorkspaceInfo>
+  updateDisplayName?: (token: string, workspaceId: string, displayName: string) => Promise<void>
   setMemberRole?: (token: string, workspaceId: string, userId: string, role: RoleId) => Promise<void>
   removeMember?: (token: string, workspaceId: string, userId: string) => Promise<void>
   loadState?: (token: string, workspaceId: string) => Promise<RemoteState>
