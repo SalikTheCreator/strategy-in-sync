@@ -11,7 +11,10 @@ export const PERMISSIONS: Permission[] = [
   'canRestoreArchive',
   'canExportArchive',
   'canPurgeArchive',
+  'canArchiveKnowledge',
+  'canDelegateWork',
   'canEditSessionPolicy',
+  'canCloseEomVoting',
 ]
 
 export const ROLE_PERMISSIONS: Record<RoleId, Permission[]> = {
@@ -27,7 +30,10 @@ export const ROLE_PERMISSIONS: Record<RoleId, Permission[]> = {
     'canRestoreArchive',
     'canExportArchive',
     'canPurgeArchive',
+    'canArchiveKnowledge',
+    'canDelegateWork',
     'canEditSessionPolicy',
+    'canCloseEomVoting',
   ],
   admin: [
     'canCreateEvent',
@@ -40,7 +46,10 @@ export const ROLE_PERMISSIONS: Record<RoleId, Permission[]> = {
     'canRestoreArchive',
     'canExportArchive',
     'canPurgeArchive',
+    'canArchiveKnowledge',
+    'canDelegateWork',
     'canEditSessionPolicy',
+    'canCloseEomVoting',
   ],
   personal: [
     'canCreateEvent',
@@ -52,7 +61,10 @@ export const ROLE_PERMISSIONS: Record<RoleId, Permission[]> = {
     'canRestoreArchive',
     'canExportArchive',
     'canPurgeArchive',
+    'canArchiveKnowledge',
+    'canDelegateWork',
     'canEditSessionPolicy',
+    'canCloseEomVoting',
   ],
 }
 

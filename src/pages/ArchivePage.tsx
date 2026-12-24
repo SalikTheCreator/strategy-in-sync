@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
+import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
 import { PurgeModal } from '../components/PurgeModal'
 import { scopeLabel, teamLabel } from '../data'
 import { downloadFile, stamp, toCsv } from '../lib/export'
 import { formatClock, formatStamp } from '../lib/time'
 import { useApp } from '../state/context'
 
-type PurgeTarget = { kind: 'checklist' | 'event' | 'leave' | 'task' | 'help'; id: string; title: string }
+type PurgeTarget = { kind: 'checklist' | 'event' | 'leave' | 'task' | 'help' | 'knowledge'; id: string; title: string }
 
 export function ArchivePage() {
-  const { state, persona, can, restoreChecklist, restoreChecklistItem, restoreEvent, restoreLeave, restoreTask, purgeArchived } = useApp()
+  const { state, persona, can, restoreChecklist, restoreChecklistItem, restoreEvent, restoreLeave, restoreTask, restoreKnowledgePage, purgeArchived, openKnowledgePage } = useApp()
   const family = persona?.workspace === 'family'
   const workspace = persona?.workspace ?? 'team'
   const sub = state.subTabs.archive ?? 'checklists'
@@ -20,6 +21,7 @@ export function ArchivePage() {
   const leave = state.workspaceData.archivedLeave.filter((entry) => (entry.workspace ?? 'team') === workspace)
   const tasks = state.workspaceData.archivedTasks.filter((entry) => entry.workspace === workspace)
   const help = state.workspaceData.resolvedHelp.filter((entry) => entry.workspace === workspace)
+  const knowledge = (state.workspaceData.archivedKnowledgePages ?? []).filter((entry) => entry.workspace === workspace)
   const checklistItems = state.workspaceData.archivedChecklistItems.filter((entry) => entry.workspace === workspace)
 
   const needle = query.trim().toLowerCase()
@@ -35,6 +37,7 @@ export function ArchivePage() {
     match(`${entry.title} ${entry.assignees?.join(' ') ?? entry.owner ?? ''} ${entry.description ?? entry.note ?? ''}`),
   )
   const visibleHelp = help.filter((entry) => match(`${entry.title} ${entry.from} ${entry.resolution}`))
+  const visibleKnowledge = knowledge.filter((entry) => match(`${entry.title} ${entry.summary} ${entry.category} ${entry.archivedBy}`))
 
   const exportRows = useMemo(() => {
     if (sub === 'events') {
@@ -81,6 +84,16 @@ export function ArchivePage() {
         details: entry.details ?? '',
       }))
     }
+    if (sub === 'knowledge') {
+      return visibleKnowledge.map((entry) => ({
+        title: entry.title,
+        category: entry.category,
+        summary: entry.summary,
+        version: entry.version,
+        archivedBy: entry.archivedBy,
+        archivedAt: formatStamp(entry.archivedAt),
+      }))
+    }
     return [
       ...visibleChecklists.map((entry) => ({
         type: 'checklist',
@@ -101,7 +114,7 @@ export function ArchivePage() {
         archivedAt: formatStamp(entry.archivedAt),
       })),
     ]
-  }, [sub, visibleChecklistItems, visibleChecklists, visibleEvents, visibleHelp, visibleLeave, visibleTasks])
+  }, [sub, visibleChecklistItems, visibleChecklists, visibleEvents, visibleHelp, visibleKnowledge, visibleLeave, visibleTasks])
 
   function exportAs(format: 'csv' | 'json') {
     if (!can('canExportArchive')) return
@@ -114,11 +127,13 @@ export function ArchivePage() {
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Archive</h2>
+          <h2>
+            Archive <BunnyCharmRow kinds={['kitty', 'star']} />
+          </h2>
           <p>
             {family
               ? 'Completed household lists, past plans, finished tasks, and resolved notes.'
-              : 'Completed or deleted checklists, archived events, finished tasks, and resolved help.'}
+              : 'Completed or deleted checklists, archived events, finished tasks, resolved help, and archived Knowledge pages.'}
           </p>
         </div>
         <div className="pill-row">
@@ -199,7 +214,12 @@ export function ArchivePage() {
               </div>
             </div>
           ))}
-          {!visibleChecklists.length && !visibleChecklistItems.length ? <p className="empty">No archived checklists yet.</p> : null}
+          {!visibleChecklists.length && !visibleChecklistItems.length ? (
+            <p className="empty">
+              <BunnyCharm kind="bunny" />
+              No archived checklists yet.
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -256,7 +276,12 @@ export function ArchivePage() {
               </div>
             </div>
           ))}
-          {!visibleEvents.length && !visibleLeave.length ? <p className="empty">No archived events yet.</p> : null}
+          {!visibleEvents.length && !visibleLeave.length ? (
+            <p className="empty">
+              <BunnyCharm kind="star" />
+              No archived events yet.
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -292,7 +317,12 @@ export function ArchivePage() {
               </div>
             </div>
           ))}
-          {!visibleTasks.length ? <p className="empty">No archived tasks match this search.</p> : null}
+          {!visibleTasks.length ? (
+            <p className="empty">
+              <BunnyCharm kind="boba" />
+              No archived tasks match this search.
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -307,10 +337,15 @@ export function ArchivePage() {
               <p style={{ marginTop: 8 }}>{entry.resolution}</p>
               {entry.details ? <p className="muted">{entry.details}</p> : null}
               {entry.knowledgeId ? (
-                <p className="muted">
-                  Knowledge page:{' '}
-                  {state.workspaceData.knowledgePages.find((page) => page.id === entry.knowledgeId)?.title ?? entry.knowledgeId}
-                </p>
+                <button
+                  className="knowledge-chip"
+                  type="button"
+                  onClick={() => openKnowledgePage(entry.knowledgeId!, { returnTab: 'archive', returnSubTab: 'help' })}
+                >
+                  {state.workspaceData.knowledgePages.find((page) => page.id === entry.knowledgeId)?.title ??
+                    state.workspaceData.archivedKnowledgePages?.find((page) => page.id === entry.knowledgeId)?.title ??
+                    entry.knowledgeId}
+                </button>
               ) : null}
               {can('canPurgeArchive') ? (
                 <div className="pill-row" style={{ marginTop: 10 }}>
@@ -325,7 +360,48 @@ export function ArchivePage() {
               ) : null}
             </div>
           ))}
-          {!visibleHelp.length ? <p className="empty">No resolved help matches this search.</p> : null}
+          {!visibleHelp.length ? (
+            <p className="empty">
+              <BunnyCharm kind="kitty" />
+              No resolved help matches this search.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {sub === 'knowledge' ? (
+        <div className="stack">
+          {visibleKnowledge.map((entry) => (
+            <div key={entry.id} className="item-card">
+              <h3>{entry.title}</h3>
+              <p className="muted">
+                {entry.category} · v{entry.version} · archived by {entry.archivedBy} · {formatStamp(entry.archivedAt)}
+              </p>
+              <p style={{ marginTop: 8 }}>{entry.summary}</p>
+              <div className="pill-row" style={{ marginTop: 10 }}>
+                {can('canRestoreArchive') ? (
+                  <button className="btn" type="button" onClick={() => restoreKnowledgePage(entry.id)}>
+                    Restore
+                  </button>
+                ) : null}
+                {can('canPurgeArchive') ? (
+                  <button
+                    className="btn secondary"
+                    type="button"
+                    onClick={() => setPurge({ kind: 'knowledge', id: entry.id, title: entry.title })}
+                  >
+                    Permanent Delete
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+          {!visibleKnowledge.length ? (
+            <p className="empty">
+              <BunnyCharm kind="heart" />
+              No archived Knowledge pages yet.
+            </p>
+          ) : null}
         </div>
       ) : null}
 

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
+import { KnowledgeChips } from '../components/KnowledgeChips'
 import { Modal } from '../components/Modal'
 import { CHECKLIST_CATEGORIES, FAMILY_CHECKLIST_CATEGORIES, PRIORITIES } from '../data'
 import {
@@ -13,10 +15,18 @@ import {
 import { addDays, formatClock, isoDate } from '../lib/time'
 import { checklistVisibleTo, windowLabel } from '../lib/visibility'
 import { useApp } from '../state/context'
-import type { Category, ChecklistItem, ChecklistVisibility, LiveChecklist, MainTabId, Priority } from '../types'
+import type { Category, ChecklistItem, ChecklistVisibility, LiveChecklist, MainTabId, Priority, WorkspaceData } from '../types'
 
 function visibleItems(items: ChecklistItem[], viewerName: string | undefined) {
   return items.filter((item) => item.visibility !== 'Private' || item.assignee === viewerName)
+}
+
+function knowledgeIdsForItem(item: ChecklistItem, workspace: WorkspaceData): string[] {
+  if (!item.sourceId) return []
+  if (item.origin === 'active-work') return workspace.tasks.find((task) => task.id === item.sourceId)?.knowledgeIds ?? []
+  if (item.origin === 'overflow') return workspace.overflowTasks.find((task) => task.id === item.sourceId)?.knowledgeIds ?? []
+  if (item.origin === 'help') return workspace.helpTickets.find((ticket) => ticket.id === item.sourceId)?.knowledgeIds ?? []
+  return []
 }
 
 export function ChecklistsPage() {
@@ -39,13 +49,17 @@ export function ChecklistsPage() {
     rolloverChecklistItem,
     wrapUpDay,
     completeSyncedItem,
+    openSocialEvent,
     setMainTab,
+    openWorkItem,
+    markNotificationRead,
+    notificationPrefs,
     pendingNav,
     stayOnChecklist,
     discardChecklistAndLeave,
     finishChecklistLeave,
-    createKnowledgePage,
-    resolveHelpTicket,
+    markHelpSolved,
+    setSubTab,
   } = useApp()
   const family = persona?.workspace === 'family'
   const categories = family ? FAMILY_CHECKLIST_CATEGORIES : CHECKLIST_CATEGORIES
@@ -73,11 +87,6 @@ export function ChecklistsPage() {
   const [rolloverDate, setRolloverDate] = useState(tomorrow)
   const [rolloverReason, setRolloverReason] = useState('')
   const [wrapOpen, setWrapOpen] = useState(false)
-  const [helpClose, setHelpClose] = useState<ChecklistItem | null>(null)
-  const [helpMode, setHelpMode] = useState<'link' | 'create'>('link')
-  const [helpKnowledgeId, setHelpKnowledgeId] = useState('')
-  const [helpTitle, setHelpTitle] = useState('')
-  const [helpBody, setHelpBody] = useState('')
 
   const workspace = persona?.workspace ?? 'team'
   const viewer = persona?.name ?? state.session?.displayName
@@ -96,11 +105,18 @@ export function ChecklistsPage() {
       return !item.dueDate || item.dueDate <= today
     })
     const synced =
-      current.id === 'today' && viewer ? syncedItemsFor(state.workspaceData, viewer, today, workspace) : []
+      current.id === 'today' && viewer
+        ? syncedItemsFor(
+            state.workspaceData,
+            viewer,
+            today,
+            workspace,
+            notificationPrefs,
+            state.workspaceData.notifications ?? [],
+          )
+        : []
     return { ...current, items: [...personal, ...synced] }
-  }, [currentId, draft, liveLists, state.workspaceData, today, viewer, workspace])
-
-  const knowledgePages = state.workspaceData.knowledgePages.filter((page) => page.workspace === workspace)
+  }, [currentId, draft, liveLists, notificationPrefs, state.workspaceData, today, viewer, workspace])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -125,7 +141,9 @@ export function ChecklistsPage() {
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>New Checklist</h2>
+            <h2>
+              New Checklist <BunnyCharmRow kinds={['bunny', 'star']} />
+            </h2>
             <p>Name a list, add an optional time window, and choose Private or Shared Team.</p>
           </div>
         </div>
@@ -196,7 +214,19 @@ export function ChecklistsPage() {
   )
   const pending = new Set(draft?.pendingRemoval ?? [])
 
-  function openSource(item: ChecklistItem) {
+  function openSource(item: ChecklistItem, note = false) {
+    if (item.origin === 'social' && item.sourceId) {
+      openSocialEvent(item.sourceId)
+      return
+    }
+    if (item.origin === 'mention' && item.workKind && item.sourceId) {
+      openWorkItem(item.workKind, item.sourceId, true)
+      return
+    }
+    if (item.workKind && item.sourceId) {
+      openWorkItem(item.workKind, item.sourceId, note)
+      return
+    }
     const tab: MainTabId = item.origin === 'overflow' ? 'overflow' : item.origin === 'help' ? 'help' : 'active-work'
     setMainTab(tab)
   }
@@ -205,7 +235,9 @@ export function ChecklistsPage() {
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>{checklist?.name ?? 'Today'}</h2>
+          <h2>
+            {checklist?.name ?? 'Today'} <BunnyCharmRow kinds={['bunny', 'boba', 'kitty', 'heart']} />
+          </h2>
           <p>
             Personal items can be edited here. Synced work stays tied to its source tab. {openCount} open
             {activeWindow ? ` · ${activeWindow}` : ''}
@@ -293,15 +325,15 @@ export function ChecklistsPage() {
                 className="check-box"
                 type="checkbox"
                 checked={done}
-                disabled={pendingRemoval}
+                disabled={pendingRemoval || item.origin === 'social' || Boolean(item.requesterHelp)}
                 onChange={() => {
+                  if (item.origin === 'social') return
                   if (personal) toggleChecklistItem(item.id)
-                  else if (item.origin === 'help') {
-                    setHelpClose(item)
-                    setHelpMode('link')
-                    setHelpKnowledgeId(knowledgePages[0]?.id ?? '')
-                    setHelpTitle(item.title)
-                    setHelpBody('')
+                  else if (item.origin === 'mention' && item.notificationId) markNotificationRead(item.notificationId)
+                  else if (item.origin === 'help' && item.sourceId) {
+                    markHelpSolved(item.sourceId)
+                    setMainTab('help')
+                    setSubTab('help', 'docs')
                   } else completeSyncedItem(item)
                 }}
                 aria-label={personal ? item.title : `Check off ${item.title}`}
@@ -310,11 +342,21 @@ export function ChecklistsPage() {
                 <span className="check-title">{item.title}</span>
                 {pendingRemoval ? <span className="pending-pill">Pending removal</span> : null}
                 {item.rolledDays ? <span className="rollover-pill">Rolled over ({item.rolledDays}d)</span> : null}
+                {item.updateNeeded ? <span className="update-needed-pill">{item.updateNeeded}</span> : null}
                 <span className="badge-row">
                   <span className={`badge ${item.priority.toLowerCase()}`}>{item.priority}</span>
                   <span className="tag">{item.category}</span>
-                  <span className={`source-badge ${item.origin ?? 'personal'}`}>{sourceLabel(item.origin)}</span>
+                  <span className={`source-badge ${item.origin ?? 'personal'}`}>
+                    {item.requesterHelp
+                      ? item.source
+                      : item.origin === 'social'
+                        ? `From Social · ${item.socialRsvp === 'going' ? 'Going' : 'Interested'}`
+                        : sourceLabel(item.origin)}
+                  </span>
+                  {item.delegatedBy ? <span className="delegated-pill">Delegated by {item.delegatedBy}</span> : null}
+                  {item.origin === 'social' ? <span className="muted">{item.dueLabel}</span> : null}
                 </span>
+                <KnowledgeChips ids={knowledgeIdsForItem(item, state.workspaceData)} returnTab="checklists" />
                 <span className="item-tools">
                   {personal && !pendingRemoval ? (
                     <>
@@ -349,22 +391,35 @@ export function ChecklistsPage() {
                   ) : null}
                   {!personal ? (
                     <>
-                      <button className="btn secondary compact" type="button" onClick={() => openSource(item)}>
-                        Open in {sourceTabLabel(item.origin)} →
+                      {item.updateNeeded ? (
+                        <button className="btn compact" type="button" onClick={() => openSource(item, true)}>
+                          Add Update Note
+                        </button>
+                      ) : null}
+                      <button className="btn secondary compact" type="button" onClick={() => openSource(item, item.origin === 'mention')}>
+                        {item.requesterHelp
+                          ? 'Open Ticket →'
+                          : item.origin === 'social'
+                            ? 'Open Event →'
+                            : item.origin === 'mention'
+                              ? 'Review Note →'
+                              : `Open in ${sourceTabLabel(item.origin)} →`}
                       </button>
+                      {item.origin === 'social' || item.requesterHelp ? null : (
                       <button
                         className="btn secondary compact"
                         type="button"
                         onClick={() => {
-                          if (item.origin === 'help') {
-                            setHelpClose(item)
-                            setHelpKnowledgeId(knowledgePages[0]?.id ?? '')
-                            setHelpTitle(item.title)
+                          if (item.origin === 'help' && item.sourceId) {
+                            markHelpSolved(item.sourceId)
+                            setMainTab('help')
+                            setSubTab('help', 'docs')
                           } else completeSyncedItem(item)
                         }}
                       >
                         Check off
                       </button>
+                      )}
                     </>
                   ) : null}
                   {!pendingRemoval ? (
@@ -385,7 +440,12 @@ export function ChecklistsPage() {
             </div>
           )
         })}
-        {!items.length ? <p className="empty">This checklist is empty. Add the first item below.</p> : null}
+        {!items.length ? (
+          <p className="empty">
+            <BunnyCharm kind="boba" />
+            This checklist is empty. Add the first item below.
+          </p>
+        ) : null}
       </div>
 
       <form
@@ -620,70 +680,6 @@ export function ChecklistsPage() {
               Wrap up day
             </button>
             <button className="btn secondary" type="button" onClick={() => setWrapOpen(false)}>
-              Cancel
-            </button>
-          </div>
-        </Modal>
-      ) : null}
-
-      {helpClose ? (
-        <Modal title="Make or Link a Knowledge Page" onClose={() => setHelpClose(null)}>
-          <p className="muted">A help ticket can close only after you link an existing page or create a new one from the solution.</p>
-          <div className="pill-row">
-            <button className="storage-pill" type="button" aria-pressed={helpMode === 'link'} onClick={() => setHelpMode('link')}>
-              Link existing page
-            </button>
-            <button className="storage-pill" type="button" aria-pressed={helpMode === 'create'} onClick={() => setHelpMode('create')}>
-              Create new page
-            </button>
-          </div>
-          {helpMode === 'link' ? (
-            <div className="field" style={{ marginTop: 10 }}>
-              <label htmlFor="help-knowledge">Knowledge page</label>
-              <select id="help-knowledge" value={helpKnowledgeId} onChange={(event) => setHelpKnowledgeId(event.target.value)}>
-                {knowledgePages.map((page) => (
-                  <option key={page.id} value={page.id}>
-                    {page.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <>
-              <div className="field" style={{ marginTop: 10 }}>
-                <label htmlFor="help-know-title">New page title</label>
-                <input id="help-know-title" value={helpTitle} onChange={(event) => setHelpTitle(event.target.value)} />
-              </div>
-              <div className="field">
-                <label htmlFor="help-know-body">Solution</label>
-                <textarea id="help-know-body" rows={4} value={helpBody} onChange={(event) => setHelpBody(event.target.value)} />
-              </div>
-            </>
-          )}
-          <div className="pill-row">
-            <button
-              className="btn"
-              type="button"
-              onClick={() => {
-                if (!helpClose.sourceId) return
-                const knowledgeId =
-                  helpMode === 'create'
-                    ? createKnowledgePage({
-                        title: helpTitle.trim() || helpClose.title,
-                        summary: helpBody.trim() || helpClose.title,
-                        body: helpBody.trim() || helpClose.title,
-                        category: family ? 'How-Tos' : 'How-Tos',
-                        note: 'Created while closing a help ticket',
-                      })
-                    : helpKnowledgeId
-                if (!knowledgeId) return
-                resolveHelpTicket(helpClose.sourceId, knowledgeId, helpBody.trim() || 'Closed from Today checklist')
-                setHelpClose(null)
-              }}
-            >
-              Close ticket
-            </button>
-            <button className="btn secondary" type="button" onClick={() => setHelpClose(null)}>
               Cancel
             </button>
           </div>

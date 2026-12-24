@@ -1,4 +1,12 @@
+import { useState } from 'react'
+import { BunnyCharmRow } from '../components/BunnyMarks'
 import { ACCENT_PRESETS, SESSION_TIMEOUTS, STORAGE_MODES } from '../data'
+import {
+  NOTIFICATION_CATEGORIES,
+  playNotificationChime,
+  requestPushPermission,
+  showBrowserNotification,
+} from '../lib/notifications'
 import { PERMISSIONS, ROLE_PERMISSIONS } from '../lib/permissions'
 import { useApp } from '../state/context'
 import type { Permission } from '../types'
@@ -14,20 +22,41 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   canRestoreArchive: 'Restore from Archive',
   canExportArchive: 'Export Archive',
   canPurgeArchive: 'Permanently delete from Archive',
+  canArchiveKnowledge: 'Archive Knowledge pages',
+  canDelegateWork: 'Delegate work to teammates',
   canEditSessionPolicy: 'Edit session policy',
+  canCloseEomVoting: 'Close Employee of the Month voting',
 }
 
 export function SettingsPage() {
-  const { state, persona, role, can, setStorageMode, setSessionTimeout, setTheme, setAccent, setMode, setDemoAllAccess } =
-    useApp()
+  const {
+    state,
+    persona,
+    role,
+    can,
+    setStorageMode,
+    setSessionTimeout,
+    setTheme,
+    setAccent,
+    setDesign,
+    setMode,
+    setDemoAllAccess,
+    notificationPrefs,
+    setNotificationPref,
+  } = useApp()
   const sub = state.subTabs.settings ?? 'storage'
   const sessionLocked = !can('canEditSessionPolicy')
+  const [pushStatus, setPushStatus] = useState(
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+  )
 
   return (
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Settings</h2>
+          <h2>
+            Settings <BunnyCharmRow kinds={['kitty', 'heart', 'star']} />
+          </h2>
           <p>
             Signed in as {persona?.name ?? state.session?.displayName}. Changes save on this device.
           </p>
@@ -102,9 +131,51 @@ export function SettingsPage() {
       {sub === 'appearance' ? (
         <div className="settings-grid">
           <div>
+            <h3 className="settings-heading">App Design Style</h3>
             <p className="muted" style={{ marginBottom: 8 }}>
-              Theme
+              Switch the entire look, layout density, card shapes, and typography of Strategy in Sync—not just colors.
             </p>
+            <div className="design-grid">
+              {(
+                [
+                  ['classic', 'Classic Clean (Default)', 'Warm Excel-tab workspace with calm cards and familiar spacing.'],
+                  ['compact', 'Compact Pro', 'Dense operations console with sharp corners, hairline rows, and tighter type.'],
+                  ['studio', 'Soft Studio', 'Airy rounded workspace with floating pills, soft shadows, and open spacing.'],
+                  ['bunny', 'Bunny Cafe', 'Cozy pastel cafe with fluffy cards, rosy buttons, and tiny bunny, boba, and kitty charms.'],
+                ] as const
+              ).map(([id, label, summary]) => (
+                <button
+                  key={id}
+                  className="design-choice"
+                  type="button"
+                  aria-pressed={state.design === id}
+                  onClick={() => setDesign(id)}
+                >
+                  <span className={`design-preview design-preview-${id}`} aria-hidden="true">
+                    <span className="dp-bar">
+                      <i />
+                      <i className="on" />
+                      <i />
+                    </span>
+                    <span className="dp-body">
+                      <i />
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    {id === 'bunny' ? <BunnyCharmRow kinds={['unicorn', 'boba', 'kitty', 'heart']} /> : null}
+                  </span>
+                  <span className="design-copy">
+                    <strong>{label}</strong>
+                    <span>{summary}</span>
+                  </span>
+                  {state.design === id ? <span className="design-check">✓</span> : null}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <h3 className="settings-heading">Color Mode (Light / Dark)</h3>
             <div className="pill-row">
               <button className="storage-pill" type="button" aria-pressed={state.theme === 'light'} onClick={() => setTheme('light')}>
                 Light
@@ -154,6 +225,88 @@ export function SettingsPage() {
                 : 'Manager depth: assignee, source system, and extra event details.'}
             </p>
           </div>
+        </div>
+      ) : null}
+
+      {sub === 'notifications' ? (
+        <div className="settings-grid">
+          <p className="muted">
+            These preferences stay on this device for {persona?.name ?? 'you'}. In-app alerts use the header bell.
+          </p>
+          <div className="pill-row">
+            <button
+              className="btn secondary"
+              type="button"
+              onClick={() => {
+                void requestPushPermission().then((status) => setPushStatus(status))
+              }}
+            >
+              Request browser notification permission
+            </button>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => {
+                const soundOn = NOTIFICATION_CATEGORIES.some((category) => notificationPrefs[category.id].sound)
+                if (soundOn) playNotificationChime()
+                void requestPushPermission().then((status) => {
+                  setPushStatus(status)
+                  if (status === 'granted') {
+                    showBrowserNotification('Strategy in Sync', 'Test notification from Northstar Ops.')
+                  }
+                })
+              }}
+            >
+              Send Test Notification
+            </button>
+          </div>
+          <p className="muted">
+            Browser permission: {pushStatus === 'unsupported' ? 'not available in this browser' : pushStatus}
+          </p>
+          {NOTIFICATION_CATEGORIES.map((category) => {
+            const prefs = notificationPrefs[category.id]
+            return (
+              <div key={category.id} className="item-card">
+                <h3>{category.label}</h3>
+                <div className="notify-pref-grid">
+                  <label className="choice-row">
+                    <input
+                      type="checkbox"
+                      checked={prefs.bell}
+                      onChange={(event) => setNotificationPref(category.id, 'bell', event.target.checked)}
+                    />
+                    In-App Bell
+                  </label>
+                  {category.checklist ? (
+                    <label className="choice-row">
+                      <input
+                        type="checkbox"
+                        checked={prefs.checklist}
+                        onChange={(event) => setNotificationPref(category.id, 'checklist', event.target.checked)}
+                      />
+                      Add to Today Checklist
+                    </label>
+                  ) : null}
+                  <label className="choice-row">
+                    <input
+                      type="checkbox"
+                      checked={prefs.push}
+                      onChange={(event) => setNotificationPref(category.id, 'push', event.target.checked)}
+                    />
+                    Push Notification
+                  </label>
+                  <label className="choice-row">
+                    <input
+                      type="checkbox"
+                      checked={prefs.sound}
+                      onChange={(event) => setNotificationPref(category.id, 'sound', event.target.checked)}
+                    />
+                    Notification Sound
+                  </label>
+                </div>
+              </div>
+            )
+          })}
         </div>
       ) : null}
 

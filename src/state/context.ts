@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type {
+  AppNotification,
   CalendarPreset,
   ChecklistDraft,
   ChecklistItem,
@@ -7,8 +8,18 @@ import type {
   EventDraft,
   HelpDraft,
   KnowledgeDraft,
+  KnowledgeLinkKind,
+  KnowledgeSession,
   OverflowDraft,
+  ShoutOutDraft,
+  SocialPostDraft,
+  SocialRsvp,
   LeaveStatus,
+  NotificationCategory,
+  NotificationPrefs,
+  WorkDateDraft,
+  WorkFocus,
+  WorkKind,
   MainTabId,
   Permission,
   PersistedState,
@@ -24,6 +35,7 @@ import type {
   SessionTimeoutId,
   Theme,
   AccentId,
+  DesignId,
   WorkspaceMode,
 } from '../types'
 
@@ -38,6 +50,7 @@ export type AppContextValue = {
   setTheme: (theme: Theme) => void
   toggleTheme: () => void
   setAccent: (accent: AccentId) => void
+  setDesign: (design: DesignId) => void
   setMode: (mode: WorkspaceMode) => void
   setStorageMode: (mode: StorageMode) => void
   setSessionTimeout: (timeout: SessionTimeoutId) => void
@@ -78,6 +91,29 @@ export type AppContextValue = {
   updateTask: (taskId: string, draft: TaskDraft) => void
   moveTask: (taskId: string, status: TaskStatus, blockedReason?: string) => void
   addTaskNote: (taskId: string, body: string) => void
+  addWorkNote: (kind: WorkKind, id: string, body: string) => void
+  updateOverflowTask: (taskId: string, draft: WorkDateDraft & { title?: string }) => void
+  updateHelpTicket: (ticketId: string, draft: WorkDateDraft & { title?: string; details?: string }) => void
+  workFocus: WorkFocus | null
+  openWorkItem: (kind: WorkKind, id: string, note?: boolean) => void
+  clearWorkFocus: () => void
+  knowledgeSession: KnowledgeSession | null
+  knowledgePrefill: KnowledgeDraft | null
+  openKnowledgePage: (
+    pageId: string,
+    options?: { mode?: 'read' | 'edit' | 'create'; helpTicketId?: string; returnTab?: MainTabId; returnSubTab?: string; prefill?: KnowledgeDraft },
+  ) => void
+  startKnowledgeFromHelp: (ticketId: string) => void
+  closeKnowledgePage: () => void
+  notificationPrefs: NotificationPrefs
+  setNotificationPref: (
+    category: NotificationCategory,
+    key: keyof NotificationPrefs[NotificationCategory],
+    value: boolean,
+  ) => void
+  markNotificationRead: (id: string) => void
+  markAllNotificationsRead: () => void
+  openNotification: (notification: AppNotification) => void
   archiveTask: (taskId: string) => void
   restoreTask: (taskId: string) => void
   stageChecklistEdit: (checklistId: string, itemId: string, draft: ChecklistItemDraft) => void
@@ -94,17 +130,39 @@ export type AppContextValue = {
   updateKnowledgePage: (pageId: string, draft: KnowledgeDraft) => void
   rollbackKnowledgePage: (pageId: string, version: number) => void
   markKnowledgeReviewed: (pageId: string) => void
+  archiveKnowledgePage: (pageId: string) => void
+  restoreKnowledgePage: (pageId: string) => void
   postOverflowTask: (draft: OverflowDraft) => string
   claimOverflowTask: (taskId: string) => void
   postHelpTicket: (draft: HelpDraft) => string
   replyHelpTicket: (ticketId: string, body: string, knowledgeId?: string) => void
+  markHelpSeen: (ticketId: string) => void
+  delegateWork: (kind: WorkKind, id: string, names: string[], note: string) => void
   pickupHelpTicket: (ticketId: string) => void
+  markHelpSolved: (ticketId: string) => void
   resolveHelpTicket: (ticketId: string, knowledgeId: string, resolution: string) => void
+  addKnowledgeCategory: (name: string) => void
+  attachKnowledgeToTask: (taskId: string, knowledgeId: string) => void
+  setKnowledgeLinks: (kind: KnowledgeLinkKind, id: string, knowledgeIds: string[]) => void
+  copyKnowledgeLink: (pageId: string) => void
   giftPoints: (to: string, amount: number, note: string) => void
+  createHobbyGroup: (name: string) => string
+  postSocialUpdate: (draft: SocialPostDraft) => string
+  toggleSocialLike: (postId: string) => void
+  toggleSocialRsvp: (postId: string, rsvp: SocialRsvp) => void
+  socialFocus: string | null
+  openSocialEvent: (postId: string) => void
+  clearSocialFocus: () => void
+  commentSocialPost: (postId: string, body: string) => void
+  postShoutOut: (draft: ShoutOutDraft) => string
+  castEomVote: (nominee: string, reason: string) => void
+  closeEomVoting: () => void
+  startNextEomPeriod: () => void
   undoLastArchive: () => void
   toast: { message: string; undo: boolean } | null
+  showToast: (message: string) => void
   dismissToast: () => void
-  purgeArchived: (kind: 'checklist' | 'event' | 'leave' | 'task' | 'help', id: string) => void
+  purgeArchived: (kind: 'checklist' | 'event' | 'leave' | 'task' | 'help' | 'knowledge', id: string) => void
 }
 
 export const AppContext = createContext<AppContextValue | null>(null)

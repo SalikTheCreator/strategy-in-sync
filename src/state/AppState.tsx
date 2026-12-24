@@ -4,22 +4,30 @@ import {
   draftIsDirty,
   emptyDraft,
   giftRemaining,
+  HELP_BASE_POINTS,
   OVERFLOW_BASE_POINTS,
   weekKey,
 } from '../lib/checklistSync'
 import { can as canDo, isDemoOverride, roleFor } from '../lib/permissions'
+import { normalizeNotificationPrefs } from '../lib/notifications'
 import { accountKey, emptyAccount, loadState, newId, saveState } from '../lib/storage'
 import { addDays, isoDate } from '../lib/time'
+import { blocksToBody, emptyKnowledgeDraft, knowledgeCategoryForHelp, normalizeBlocks } from '../lib/knowledge'
+import { mentionNames, parseMentions, reminderNotifications, tabForWork } from '../lib/workDates'
 import type {
   AccountSlice,
+  AppNotification,
   ChecklistDraft,
   ChecklistItem,
   ChecklistItemDraft,
   CalendarPreset,
   EventDraft,
+  KnowledgeDraft,
+  KnowledgeSession,
   LeaveStatus,
   LiveChecklist,
   MainTabId,
+  NotificationCategory,
   Permission,
   PersistedState,
   Persona,
@@ -28,14 +36,21 @@ import type {
   SessionTimeoutId,
   LiveTask,
   PointLedger,
+  ShoutOutDraft,
+  SocialPostDraft,
   ShiftPostDraft,
   ShiftSwap,
   SisEvent,
   SwapOfferDraft,
   TaskDraft,
+  TaskNote,
   TaskRevision,
   TaskStatus,
+  WorkDateDraft,
+  WorkFocus,
+  WorkKind,
   WorkspaceData,
+  WorkspaceKind,
 } from '../types'
 import { AppContext, type AppContextValue } from './context'
 
@@ -66,7 +81,7 @@ function personaFromSession(session: Session | null): Persona | null {
       title: 'Workspace member',
       defaultMode: 'simple',
       workspace: session.workspace,
-      teams: ['timeclock', 'servicenow'],
+      teams: ['timekeeping', 'incidents'],
     }
   }
   return PERSONAS.find((persona) => persona.id === session.personaId) ?? null
@@ -97,12 +112,121 @@ function withSlice(state: PersistedState, session: Session | null, slice: Accoun
   }
 }
 
+function nextEomPeriod(currentLabel: string | undefined, now: number, workspace: WorkspaceKind) {
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ]
+  const match = currentLabel?.match(/^(January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})/)
+  const base = match ? new Date(Number(match[2]), months.indexOf(match[1]) + 1, 1) : new Date(now)
+  if (!match) base.setMonth(base.getMonth() + 1)
+  const month = months[base.getMonth()]
+  const year = base.getFullYear()
+  const monthNum = String(base.getMonth() + 1).padStart(2, '0')
+  return {
+    id: `${workspace === 'family' ? 'feom' : 'eom'}-${year}-${monthNum}`,
+    label: `${month} ${year} Voting Open`,
+    status: 'open' as const,
+    highlights: [] as string[],
+    workspace,
+  }
+}
+
 function ledgerFor(workspace: WorkspaceData, name: string, now: number): PointLedger {
   const currentWeek = weekKey(now)
   const existing = workspace.pointLedgers.find((entry) => entry.name === name)
   if (!existing) return { name, earned: 0, giftSpent: 0, weekKey: currentWeek }
   if (existing.weekKey !== currentWeek) return { ...existing, giftSpent: 0, weekKey: currentWeek }
   return existing
+}
+
+function makeNote(body: string, author: string, family: boolean): TaskNote {
+  return {
+    id: newId('note'),
+    body: body.trim(),
+    author,
+    createdAt: Date.now(),
+    mentions: parseMentions(body, mentionNames(family)),
+  }
+}
+
+function uniqueNames(names: Array<string | undefined>): string[] {
+  return [...new Set(names.filter((name): name is string => Boolean(name)))]
+}
+
+function activityAlerts(
+  recipients: string[],
+  actor: string,
+  title: string,
+  body: string,
+  kind: WorkKind,
+  workId: string,
+): AppNotification[] {
+  return uniqueNames(recipients)
+    .filter((name) => name !== actor)
+    .map((name) => ({
+      id: newId('ntf'),
+      recipient: name,
+      category: 'activity' as const,
+      title,
+      body,
+      createdAt: Date.now(),
+      read: false,
+      tab: tabForWork(kind),
+      workKind: kind,
+      workId,
+    }))
+}
+
+function helpRecipients(ticket: { from: string; assignee?: string; helpers?: string[] }): string[] {
+  return uniqueNames([ticket.from, ticket.assignee, ...(ticket.helpers ?? [])])
+}
+
+function overflowRecipients(task: { postedBy: string; claimedBy?: string; helpers?: string[] }): string[] {
+  return uniqueNames([task.postedBy, task.claimedBy, ...(task.helpers ?? [])])
+}
+
+function mentionAlerts(
+  note: TaskNote,
+  kind: WorkKind,
+  workId: string,
+  title: string,
+): AppNotification[] {
+  return (note.mentions ?? [])
+    .filter((name) => name !== note.author)
+    .map((name) => ({
+      id: newId('ntf'),
+      recipient: name,
+      category: 'mentions' as const,
+      title: `@Mentioned by ${note.author} — Review Note`,
+      body: `${title}: ${note.body}`,
+      createdAt: note.createdAt,
+      read: false,
+      tab: tabForWork(kind),
+      workKind: kind,
+      workId,
+      noteId: note.id,
+    }))
+}
+
+function dateFields(draft: WorkDateDraft) {
+  return {
+    startDate: draft.startDate || undefined,
+    dueDate: draft.ongoing ? draft.dueDate : draft.dueDate,
+    ongoing: draft.ongoing,
+    updateDueDate: draft.updateDueDate || undefined,
+    updateDueTime: draft.updateDueDate ? draft.updateDueTime || '16:00' : undefined,
+  }
 }
 
 function writeLedger(workspace: WorkspaceData, ledger: PointLedger): PointLedger[] {
@@ -138,12 +262,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<{ message: string; undo: boolean } | null>(null)
   const [lastArchive, setLastArchive] = useState<{ kind: 'event' | 'leave' | 'task'; id: string } | null>(null)
   const [pendingNav, setPendingNav] = useState<{ mainTab?: MainTabId; subTab?: string } | null>(null)
+  const [workFocus, setWorkFocus] = useState<WorkFocus | null>(null)
+  const [knowledgeSession, setKnowledgeSession] = useState<KnowledgeSession | null>(null)
+  const [knowledgePrefill, setKnowledgePrefill] = useState<KnowledgeDraft | null>(null)
+  const [socialFocus, setSocialFocus] = useState<string | null>(null)
 
   const expired = Boolean(state.session && sessionExpired(state.session, now))
   const liveSession = expired ? null : state.session
   const persona = personaFromSession(liveSession)
   const liveSlice = sliceFor(state, liveSession, persona?.defaultMode ?? 'simple')
   const role = roleFor(persona, liveSession)
+
+  useEffect(() => {
+    if (!liveSession || !persona) return
+    const today = isoDate(new Date())
+    setState((current) => {
+      const created = reminderNotifications(
+        current.workspaceData,
+        persona.name,
+        today,
+        persona.workspace,
+        current.workspaceData.notifications ?? [],
+      )
+      if (!created.length) return current
+      return {
+        ...current,
+        workspaceData: {
+          ...current.workspaceData,
+          notifications: [...created, ...(current.workspaceData.notifications ?? [])],
+        },
+      }
+    })
+  }, [liveSession, persona, state.workspaceData.helpTickets, state.workspaceData.overflowTasks, state.workspaceData.tasks])
 
   useEffect(() => {
     saveState(expired ? { ...state, session: null } : state)
@@ -158,8 +308,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme
     document.documentElement.dataset.accent = state.accent
+    document.documentElement.dataset.design = state.design
     document.documentElement.style.colorScheme = state.theme
-  }, [state.accent, state.theme])
+  }, [state.accent, state.design, state.theme])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000)
@@ -202,6 +353,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return { ...current, workspaceData: updater(current.workspaceData, current.session) }
     })
   }, [])
+
+  useEffect(() => {
+    if (!liveSession) return
+    function readHash() {
+      const match = window.location.hash.match(/^#knowledge\/([^/?#]+)/)
+      if (!match) return
+      setKnowledgeSession((current) =>
+        current?.pageId === match[1] ? current : { pageId: match[1], mode: 'read', returnTab: 'knowledge', returnSubTab: 'library' },
+      )
+      updateSlice((slice) => ({ ...slice, mainTab: 'knowledge', subTabs: { ...slice.subTabs, knowledge: 'library' } }))
+    }
+    readHash()
+    window.addEventListener('hashchange', readHash)
+    return () => window.removeEventListener('hashchange', readHash)
+  }, [liveSession, updateSlice])
 
   const allowed = useCallback(
     (permission: Permission) => canDo(role, permission, state.demoAllAccess),
@@ -304,6 +470,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleTheme: () =>
         setState((current) => ({ ...current, theme: current.theme === 'light' ? 'dark' : 'light' })),
       setAccent: (accent) => setState((current) => ({ ...current, accent })),
+      setDesign: (design) => setState((current) => ({ ...current, design })),
       setMode: (mode) => updateSlice((slice) => ({ ...slice, mode })),
       setStorageMode: (storageMode) => setState((current) => ({ ...current, storageMode })),
       setSessionTimeout: (sessionTimeout) => {
@@ -322,6 +489,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (dirty && liveSlice.mainTab === 'checklists' && mainTab !== 'checklists') {
           setPendingNav({ mainTab })
           return
+        }
+        if (knowledgeSession) {
+          setKnowledgeSession(null)
+          setKnowledgePrefill(null)
+          if (window.location.hash.startsWith('#knowledge/')) {
+            history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+          }
         }
         updateSlice((slice) => ({ ...slice, mainTab }))
       },
@@ -968,8 +1142,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
             assignees: draft.assignees.length ? draft.assignees : [session.displayName],
             reportingManager: draft.reportingManager,
             team: draft.team,
-            dueDate: draft.dueDate,
+            dueDate: draft.ongoing ? '' : draft.dueDate,
+            startDate: draft.startDate || undefined,
+            ongoing: draft.ongoing,
+            updateDueDate: draft.updateDueDate || undefined,
+            updateDueTime: draft.updateDueDate ? draft.updateDueTime || '16:00' : undefined,
             notes: [],
+            knowledgeIds: draft.knowledgeIds ?? [],
             history: [
               {
                 version: 1,
@@ -1011,8 +1190,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 ? { field: 'reporting manager', from: task.reportingManager, to: draft.reportingManager }
                 : null,
               task.team !== draft.team ? { field: 'team', from: task.team, to: draft.team } : null,
-              task.dueDate !== draft.dueDate ? { field: 'due date', from: task.dueDate, to: draft.dueDate } : null,
+              task.dueDate !== draft.dueDate ? { field: 'deadline', from: task.dueDate || '—', to: draft.dueDate || '—' } : null,
+              (task.startDate ?? '') !== draft.startDate
+                ? { field: 'start date', from: task.startDate || '—', to: draft.startDate || '—' }
+                : null,
+              Boolean(task.ongoing) !== draft.ongoing
+                ? { field: 'ongoing', from: task.ongoing ? 'Ongoing' : 'Deadline', to: draft.ongoing ? 'Ongoing' : 'Deadline' }
+                : null,
+              (task.updateDueDate ?? '') !== draft.updateDueDate || (task.updateDueTime ?? '') !== draft.updateDueTime
+                ? {
+                    field: 'update due',
+                    from: `${task.updateDueDate || '—'} ${task.updateDueTime || ''}`.trim(),
+                    to: `${draft.updateDueDate || '—'} ${draft.updateDueTime || ''}`.trim(),
+                  }
+                : null,
               task.category !== draft.category ? { field: 'category', from: task.category, to: draft.category } : null,
+              (task.knowledgeIds ?? []).join(', ') !== (draft.knowledgeIds ?? []).join(', ')
+                ? {
+                    field: 'knowledge pages',
+                    from: (task.knowledgeIds ?? []).join(', ') || '—',
+                    to: (draft.knowledgeIds ?? []).join(', ') || '—',
+                  }
+                : null,
             ].filter((entry): entry is TaskRevision['changes'][number] => Boolean(entry))
             if (!changes.length) return task
             const version = (task.history.at(-1)?.version ?? 0) + 1
@@ -1023,6 +1222,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
               description: draft.description.trim(),
               blockedReason: draft.status === 'blocked' ? draft.blockedReason?.trim() : undefined,
               assignees: draft.assignees.length ? draft.assignees : task.assignees,
+              dueDate: draft.ongoing ? '' : draft.dueDate,
+              startDate: draft.startDate || undefined,
+              ongoing: draft.ongoing,
+              updateDueDate: draft.updateDueDate || undefined,
+              updateDueTime: draft.updateDueDate ? draft.updateDueTime || '16:00' : undefined,
+              knowledgeIds: draft.knowledgeIds ?? [],
               updatedAt: Date.now(),
               history: [
                 ...task.history,
@@ -1074,21 +1279,107 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       addTaskNote: (taskId, body) => {
         if (!liveSession || !body.trim()) return
-        updateWorkspace((workspace, session) => ({
-          ...workspace,
-          tasks: workspace.tasks.map((task) =>
-            task.id === taskId
-              ? {
-                  ...task,
-                  updatedAt: Date.now(),
-                  notes: [
-                    ...task.notes,
-                    { id: newId('note'), body: body.trim(), author: session.displayName, createdAt: Date.now() },
-                  ],
-                }
-              : task,
-          ),
-        }))
+        setState((current) => {
+          if (!current.session) return current
+          const family = current.session.workspace === 'family'
+          const note = makeNote(body, current.session.displayName, family)
+          const task = current.workspaceData.tasks.find((entry) => entry.id === taskId)
+          if (!task) return current
+          return {
+            ...current,
+            workspaceData: {
+              ...current.workspaceData,
+              tasks: current.workspaceData.tasks.map((entry) =>
+                entry.id === taskId ? { ...entry, updatedAt: Date.now(), notes: [...entry.notes, note] } : entry,
+              ),
+              notifications: [
+                ...activityAlerts(task.assignees, note.author, `${note.author} added a note on '${task.title}'`, note.body, 'task', taskId),
+                ...mentionAlerts(note, 'task', taskId, task.title),
+                ...(current.workspaceData.notifications ?? []),
+              ],
+            },
+          }
+        })
+      },
+      addWorkNote: (kind, id, body) => {
+        if (!liveSession || !body.trim()) return
+        setState((current) => {
+          if (!current.session) return current
+          const family = current.session.workspace === 'family'
+          const note = makeNote(body, current.session.displayName, family)
+          if (kind === 'task') {
+            const task = current.workspaceData.tasks.find((entry) => entry.id === id)
+            if (!task) return current
+            return {
+              ...current,
+              workspaceData: {
+                ...current.workspaceData,
+                tasks: current.workspaceData.tasks.map((entry) =>
+                  entry.id === id ? { ...entry, updatedAt: Date.now(), notes: [...entry.notes, note] } : entry,
+                ),
+                notifications: [
+                  ...activityAlerts(task.assignees, note.author, `${note.author} added a note on '${task.title}'`, note.body, 'task', id),
+                  ...mentionAlerts(note, 'task', id, task.title),
+                  ...(current.workspaceData.notifications ?? []),
+                ],
+              },
+            }
+          }
+          if (kind === 'overflow') {
+            const task = current.workspaceData.overflowTasks.find((entry) => entry.id === id)
+            if (!task) return current
+            return {
+              ...current,
+              workspaceData: {
+                ...current.workspaceData,
+                overflowTasks: current.workspaceData.overflowTasks.map((entry) =>
+                  entry.id === id ? { ...entry, notes: [...(entry.notes ?? []), note] } : entry,
+                ),
+                notifications: [
+                  ...activityAlerts(
+                    overflowRecipients(task),
+                    note.author,
+                    `${note.author} added a note on '${task.title}'`,
+                    note.body,
+                    'overflow',
+                    id,
+                  ),
+                  ...mentionAlerts(note, 'overflow', id, task.title),
+                  ...(current.workspaceData.notifications ?? []),
+                ],
+              },
+            }
+          }
+          const ticket = current.workspaceData.helpTickets.find((entry) => entry.id === id)
+          if (!ticket) return current
+          return {
+            ...current,
+            workspaceData: {
+              ...current.workspaceData,
+              helpTickets: current.workspaceData.helpTickets.map((entry) =>
+                entry.id === id
+                  ? {
+                      ...entry,
+                      notes: [...(entry.notes ?? []), note],
+                      helpUpdatedAt: note.author === entry.from ? entry.helpUpdatedAt : Date.now(),
+                    }
+                  : entry,
+              ),
+              notifications: [
+                ...activityAlerts(
+                  helpRecipients(ticket),
+                  note.author,
+                  `${note.author} added a note to help on '${ticket.title}'`,
+                  note.body,
+                  'help',
+                  id,
+                ),
+                ...mentionAlerts(note, 'help', id, ticket.title),
+                ...(current.workspaceData.notifications ?? []),
+              ],
+            },
+          }
+        })
       },
       archiveTask: (taskId) => {
         updateWorkspace((workspace, session) => {
@@ -1462,12 +1753,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!liveSession) return id
         updateWorkspace((workspace, session) => {
           const stamp = Date.now()
+          const blocks = normalizeBlocks({ title: draft.title, body: draft.body, blocks: draft.blocks })
+          const body = blocksToBody(blocks) || draft.body.trim()
           const page = {
             id,
             title: draft.title.trim(),
             summary: draft.summary.trim(),
-            body: draft.body.trim(),
+            body,
             category: draft.category,
+            keywords: draft.keywords ?? [],
+            blocks,
             author: session.displayName,
             createdAt: stamp,
             updatedAt: stamp,
@@ -1478,8 +1773,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 version: 1,
                 title: draft.title.trim(),
                 summary: draft.summary.trim(),
-                body: draft.body.trim(),
+                body,
                 category: draft.category,
+                keywords: draft.keywords ?? [],
+                blocks,
                 author: session.displayName,
                 at: stamp,
                 note: draft.note.trim() || 'Created page',
@@ -1488,7 +1785,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
             reviewedVersion: 1,
             workspace: session.workspace,
           }
-          return { ...workspace, knowledgePages: [page, ...workspace.knowledgePages] }
+          const helpTicketId = knowledgeSession?.helpTicketId
+          return {
+            ...workspace,
+            knowledgePages: [page, ...workspace.knowledgePages],
+            helpTickets: helpTicketId
+              ? workspace.helpTickets.map((ticket) =>
+                  ticket.id === helpTicketId
+                    ? { ...ticket, knowledgeIds: ticket.knowledgeIds.includes(id) ? ticket.knowledgeIds : [...ticket.knowledgeIds, id] }
+                    : ticket,
+                )
+              : workspace.helpTickets,
+          }
         })
         return id
       },
@@ -1500,12 +1808,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
             if (page.id !== pageId) return page
             const version = page.version + 1
             const stamp = Date.now()
+            const blocks = normalizeBlocks({ title: draft.title, body: draft.body, blocks: draft.blocks })
+            const body = blocksToBody(blocks) || draft.body.trim()
             const next = {
               ...page,
               title: draft.title.trim() || page.title,
               summary: draft.summary.trim(),
-              body: draft.body.trim(),
+              body,
               category: draft.category,
+              keywords: draft.keywords ?? [],
+              blocks,
               updatedAt: stamp,
               updatedBy: session.displayName,
               version,
@@ -1521,6 +1833,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
                   summary: next.summary,
                   body: next.body,
                   category: next.category,
+                  keywords: next.keywords,
+                  blocks: next.blocks,
                   author: session.displayName,
                   at: stamp,
                   note: draft.note.trim() || 'Updated page',
@@ -1546,6 +1860,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
               summary: snapshot.summary,
               body: snapshot.body,
               category: snapshot.category,
+              keywords: snapshot.keywords ?? entry.keywords,
+              blocks: snapshot.blocks ?? entry.blocks,
               updatedAt: stamp,
               updatedBy: session.displayName,
               version: nextVersion,
@@ -1558,6 +1874,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
                   summary: snapshot.summary,
                   body: snapshot.body,
                   category: snapshot.category,
+                  keywords: snapshot.keywords ?? entry.keywords,
+                  blocks: snapshot.blocks ?? entry.blocks,
                   author: session.displayName,
                   at: stamp,
                   note: `Rolled back to v${version}`,
@@ -1574,6 +1892,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
             page.id === pageId ? { ...page, reviewedVersion: page.version } : page,
           ),
         }))
+      },
+      archiveKnowledgePage: (pageId) => {
+        if (!liveSession || !allowed('canArchiveKnowledge')) return
+        const page = state.workspaceData.knowledgePages.find((entry) => entry.id === pageId)
+        if (!page) return
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          knowledgePages: workspace.knowledgePages.filter((entry) => entry.id !== pageId),
+          archivedKnowledgePages: [
+            { ...page, archivedAt: Date.now(), archivedBy: session.displayName },
+            ...(workspace.archivedKnowledgePages ?? []).filter((entry) => entry.id !== pageId),
+          ],
+        }))
+        setToast({ message: `Archived '${page.title}'. Find it in Archive → Knowledge.`, undo: false })
+      },
+      restoreKnowledgePage: (pageId) => {
+        if (!allowed('canRestoreArchive')) return
+        updateWorkspace((workspace) => {
+          const archived = (workspace.archivedKnowledgePages ?? []).find((entry) => entry.id === pageId)
+          if (!archived) return workspace
+          const page = {
+            id: archived.id,
+            title: archived.title,
+            summary: archived.summary,
+            body: archived.body,
+            category: archived.category,
+            keywords: archived.keywords,
+            blocks: archived.blocks,
+            author: archived.author,
+            createdAt: archived.createdAt,
+            updatedAt: archived.updatedAt,
+            updatedBy: archived.updatedBy,
+            version: archived.version,
+            versions: archived.versions,
+            reviewedVersion: archived.reviewedVersion,
+            workspace: archived.workspace,
+          }
+          return {
+            ...workspace,
+            archivedKnowledgePages: (workspace.archivedKnowledgePages ?? []).filter((entry) => entry.id !== pageId),
+            knowledgePages: [page, ...workspace.knowledgePages.filter((entry) => entry.id !== pageId)],
+          }
+        })
       },
       postOverflowTask: (draft) => {
         const id = newId('ov')
@@ -1595,7 +1956,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 postedBy: session.displayName,
                 status: 'open',
                 createdAt: Date.now(),
-                dueDate: isoDate(new Date()),
+                dueDate: draft.ongoing ? '' : draft.dueDate || isoDate(new Date()),
+                startDate: draft.startDate || undefined,
+                ongoing: draft.ongoing,
+                updateDueDate: draft.updateDueDate || undefined,
+                updateDueTime: draft.updateDueDate ? draft.updateDueTime || '16:00' : undefined,
+                notes: [],
                 workspace: session.workspace,
               },
               ...workspace.overflowTasks,
@@ -1609,59 +1975,278 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       claimOverflowTask: (taskId) => {
         if (!liveSession) return
-        updateWorkspace((workspace, session) => ({
+        setState((current) => {
+          if (!current.session) return current
+          const task = current.workspaceData.overflowTasks.find((entry) => entry.id === taskId)
+          if (!task || task.status !== 'open') return current
+          const alert: AppNotification | null =
+            task.postedBy !== current.session.displayName
+              ? {
+                  id: newId('ntf'),
+                  recipient: task.postedBy,
+                  category: 'overflow',
+                  title: `Overflow claimed · ${task.title}`,
+                  body: `${current.session.displayName} claimed this overflow task.`,
+                  createdAt: Date.now(),
+                  read: false,
+                  tab: 'overflow',
+                  workKind: 'overflow',
+                  workId: task.id,
+                }
+              : null
+          return {
+            ...current,
+            workspaceData: {
+              ...current.workspaceData,
+              overflowTasks: current.workspaceData.overflowTasks.map((entry) =>
+                entry.id === taskId
+                  ? {
+                      ...entry,
+                      status: 'claimed',
+                      claimedBy: current.session?.displayName,
+                      dueDate: entry.ongoing ? '' : (entry.dueDate ?? isoDate(new Date())),
+                    }
+                  : entry,
+              ),
+              notifications: alert
+                ? [alert, ...(current.workspaceData.notifications ?? [])]
+                : current.workspaceData.notifications,
+            },
+          }
+        })
+        setToast({ message: 'Claimed. Added to Today.', undo: false })
+      },
+      updateOverflowTask: (taskId, draft) => {
+        if (!liveSession) return
+        updateWorkspace((workspace) => ({
           ...workspace,
           overflowTasks: workspace.overflowTasks.map((task) =>
-            task.id === taskId && task.status === 'open'
-              ? { ...task, status: 'claimed', claimedBy: session.displayName, dueDate: task.dueDate ?? isoDate(new Date()) }
+            task.id === taskId
+              ? {
+                  ...task,
+                  title: draft.title?.trim() || task.title,
+                  ...dateFields(draft),
+                  dueDate: draft.ongoing ? '' : draft.dueDate,
+                }
               : task,
           ),
         }))
-        setToast({ message: 'Claimed. Added to Today.', undo: false })
       },
       postHelpTicket: (draft) => {
         const id = newId('help')
         if (!liveSession) return id
-        updateWorkspace((workspace, session) => ({
-          ...workspace,
-          helpTickets: [
-            {
-              id,
-              title: draft.title.trim(),
-              details: draft.details.trim(),
-              priority: draft.priority,
-              category: draft.category,
-              from: session.displayName,
-              status: 'open',
-              replies: [],
-              knowledgeIds: [],
-              createdAt: Date.now(),
-              workspace: session.workspace,
-            },
-            ...workspace.helpTickets,
-          ],
-        }))
+        updateWorkspace((workspace, session) => {
+          const ledger = ledgerFor(workspace, session.displayName, Date.now())
+          const bounty = Math.max(0, Math.min(draft.bounty, giftRemaining(ledger, weekKey(Date.now()))))
+          return {
+            ...workspace,
+            helpTickets: [
+              {
+                id,
+                title: draft.title.trim(),
+                details: draft.details.trim(),
+                priority: draft.priority,
+                category: draft.category,
+                from: session.displayName,
+                status: 'open',
+                replies: [],
+                knowledgeIds: [],
+                bounty,
+                createdAt: Date.now(),
+                dueDate: draft.ongoing ? '' : draft.dueDate || undefined,
+                startDate: draft.startDate || undefined,
+                ongoing: draft.ongoing,
+                updateDueDate: draft.updateDueDate || undefined,
+                updateDueTime: draft.updateDueDate ? draft.updateDueTime || '16:00' : undefined,
+                notes: [],
+                workspace: session.workspace,
+              },
+              ...workspace.helpTickets,
+            ],
+            pointLedgers: bounty
+              ? writeLedger(workspace, { ...ledger, giftSpent: ledger.giftSpent + bounty })
+              : workspace.pointLedgers,
+          }
+        })
         return id
       },
       replyHelpTicket: (ticketId, body, knowledgeId) => {
         if (!liveSession || (!body.trim() && !knowledgeId)) return
+        updateWorkspace((workspace, session) => {
+          const ticket = workspace.helpTickets.find((entry) => entry.id === ticketId)
+          if (!ticket) return workspace
+          const pageTitle = knowledgeId ? workspace.knowledgePages.find((page) => page.id === knowledgeId)?.title : undefined
+          const actor = session.displayName
+          const alerts = knowledgeId
+            ? activityAlerts(
+                helpRecipients(ticket),
+                actor,
+                `${actor} linked guide '${pageTitle ?? 'Knowledge page'}' on your Ask for Help ticket`,
+                ticket.title,
+                'help',
+                ticketId,
+              )
+            : activityAlerts(
+                helpRecipients(ticket),
+                actor,
+                `${actor} added a note to help on '${ticket.title}'`,
+                body.trim(),
+                'help',
+                ticketId,
+              )
+          return {
+            ...workspace,
+            helpTickets: workspace.helpTickets.map((entry) =>
+              entry.id === ticketId
+                ? {
+                    ...entry,
+                    replies: [
+                      ...entry.replies,
+                      {
+                        id: newId('reply'),
+                        author: actor,
+                        body: body.trim() || 'Suggested a Knowledge page.',
+                        knowledgeId,
+                        createdAt: Date.now(),
+                      },
+                    ],
+                    knowledgeIds: knowledgeId && !entry.knowledgeIds.includes(knowledgeId) ? [...entry.knowledgeIds, knowledgeId] : entry.knowledgeIds,
+                    helpUpdatedAt: actor === entry.from ? entry.helpUpdatedAt : Date.now(),
+                  }
+                : entry,
+            ),
+            notifications: [...alerts, ...(workspace.notifications ?? [])],
+          }
+        })
+      },
+      markHelpSeen: (ticketId) => {
+        if (!liveSession) return
         updateWorkspace((workspace, session) => ({
+          ...workspace,
+          helpTickets: workspace.helpTickets.map((ticket) =>
+            ticket.id === ticketId && ticket.from === session.displayName ? { ...ticket, helpSeenAt: Date.now() } : ticket,
+          ),
+        }))
+      },
+      delegateWork: (kind, id, names, note) => {
+        if (!liveSession || !allowed('canDelegateWork')) return
+        const teammates = [...new Set(names.map((name) => name.trim()).filter(Boolean))]
+        if (!teammates.length) return
+        updateWorkspace((workspace, session) => {
+          const actor = session.displayName
+          const stamp = Date.now()
+          const noteBody = note.trim() || `Delegated to ${teammates.join(', ')}.`
+          const delegationNote = {
+            id: newId('note'),
+            body: noteBody,
+            author: actor,
+            createdAt: stamp,
+            mentions: [],
+          }
+          if (kind === 'task') {
+            const task = workspace.tasks.find((entry) => entry.id === id)
+            if (!task) return workspace
+            const added = teammates.filter((name) => !task.assignees.includes(name))
+            return {
+              ...workspace,
+              tasks: workspace.tasks.map((entry) =>
+                entry.id === id
+                  ? {
+                      ...entry,
+                      assignees: [...new Set([...entry.assignees, ...teammates])],
+                      delegatedBy: actor,
+                      delegatedNames: [...new Set([...(entry.delegatedNames ?? []), ...teammates])],
+                      notes: [...entry.notes, delegationNote],
+                      updatedAt: stamp,
+                    }
+                  : entry,
+              ),
+              notifications: [
+                ...activityAlerts(
+                  added.length ? added : teammates,
+                  actor,
+                  `${actor} delegated '${task.title}' to you`,
+                  note.trim() || `${actor} added you to help on this task.`,
+                  'task',
+                  id,
+                ),
+                ...(workspace.notifications ?? []),
+              ],
+            }
+          }
+          if (kind === 'overflow') {
+            const task = workspace.overflowTasks.find((entry) => entry.id === id)
+            if (!task) return workspace
+            return {
+              ...workspace,
+              overflowTasks: workspace.overflowTasks.map((entry) =>
+                entry.id === id
+                  ? {
+                      ...entry,
+                      helpers: [...new Set([...(entry.helpers ?? []), ...teammates])],
+                      delegatedBy: actor,
+                      delegatedNames: [...new Set([...(entry.delegatedNames ?? []), ...teammates])],
+                      notes: [...(entry.notes ?? []), delegationNote],
+                    }
+                  : entry,
+              ),
+              notifications: [
+                ...activityAlerts(
+                  teammates,
+                  actor,
+                  `${actor} delegated '${task.title}' to you`,
+                  note.trim() || `${actor} added you to help on this Overflow task.`,
+                  'overflow',
+                  id,
+                ),
+                ...(workspace.notifications ?? []),
+              ],
+            }
+          }
+          const ticket = workspace.helpTickets.find((entry) => entry.id === id)
+          if (!ticket) return workspace
+          return {
+            ...workspace,
+            helpTickets: workspace.helpTickets.map((entry) =>
+              entry.id === id
+                ? {
+                    ...entry,
+                    status: entry.status === 'open' ? 'picked' : entry.status,
+                    assignee: entry.assignee ?? teammates[0],
+                    helpers: [...new Set([...(entry.helpers ?? []), ...teammates])],
+                    delegatedBy: actor,
+                    delegatedNames: [...new Set([...(entry.delegatedNames ?? []), ...teammates])],
+                    notes: [...(entry.notes ?? []), delegationNote],
+                    helpUpdatedAt: actor === entry.from ? entry.helpUpdatedAt : stamp,
+                  }
+                : entry,
+            ),
+            notifications: [
+              ...activityAlerts(
+                teammates,
+                actor,
+                `${actor} delegated '${ticket.title}' to you`,
+                note.trim() || `${actor} added you to help on this Ask for Help ticket.`,
+                'help',
+                id,
+              ),
+              ...(workspace.notifications ?? []),
+            ],
+          }
+        })
+      },
+      updateHelpTicket: (ticketId, draft) => {
+        if (!liveSession) return
+        updateWorkspace((workspace) => ({
           ...workspace,
           helpTickets: workspace.helpTickets.map((ticket) =>
             ticket.id === ticketId
               ? {
                   ...ticket,
-                  replies: [
-                    ...ticket.replies,
-                    {
-                      id: newId('reply'),
-                      author: session.displayName,
-                      body: body.trim() || 'Suggested a Knowledge page.',
-                      knowledgeId,
-                      createdAt: Date.now(),
-                    },
-                  ],
-                  knowledgeIds: knowledgeId && !ticket.knowledgeIds.includes(knowledgeId) ? [...ticket.knowledgeIds, knowledgeId] : ticket.knowledgeIds,
+                  title: draft.title?.trim() || ticket.title,
+                  details: draft.details?.trim() || ticket.details,
+                  ...dateFields(draft),
+                  dueDate: draft.ongoing ? '' : draft.dueDate,
                 }
               : ticket,
           ),
@@ -1672,17 +2257,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
         updateWorkspace((workspace, session) => ({
           ...workspace,
           helpTickets: workspace.helpTickets.map((ticket) =>
-            ticket.id === ticketId && ticket.status !== 'resolved'
+            ticket.id === ticketId && (ticket.status === 'open' || ticket.status === 'picked')
               ? { ...ticket, status: 'picked', assignee: session.displayName, dueDate: ticket.dueDate ?? isoDate(new Date()) }
               : ticket,
           ),
         }))
       },
+      markHelpSolved: (ticketId) => {
+        if (!liveSession) return
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          helpTickets: workspace.helpTickets.map((ticket) =>
+            ticket.id === ticketId && ticket.status !== 'resolved' && ticket.status !== 'needs-docs'
+              ? {
+                  ...ticket,
+                  status: 'needs-docs',
+                  assignee: ticket.assignee ?? session.displayName,
+                  solvedBy: session.displayName,
+                  solvedAt: Date.now(),
+                }
+              : ticket,
+          ),
+        }))
+        setToast({ message: 'Ticket moved to Needs Documentation.', undo: false })
+      },
       resolveHelpTicket: (ticketId, knowledgeId, resolution) => {
         if (!liveSession || !knowledgeId) return
+        const ticket = state.workspaceData.helpTickets.find((entry) => entry.id === ticketId)
+        const award = HELP_BASE_POINTS + (ticket?.bounty ?? 0)
         updateWorkspace((workspace, session) => {
-          const ticket = workspace.helpTickets.find((entry) => entry.id === ticketId)
-          if (!ticket) return workspace
+          const current = workspace.helpTickets.find((entry) => entry.id === ticketId)
+          if (!current || current.status === 'resolved') return workspace
+          const points = HELP_BASE_POINTS + (current.bounty ?? 0)
+          const ledger = ledgerFor(workspace, current.solvedBy ?? session.displayName, Date.now())
           return {
             ...workspace,
             helpTickets: workspace.helpTickets.map((entry) =>
@@ -1696,20 +2303,155 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ),
             resolvedHelp: [
               {
-                id: ticket.id,
-                title: ticket.title,
-                from: ticket.from,
-                resolvedBy: session.displayName,
+                id: current.id,
+                title: current.title,
+                from: current.from,
+                resolvedBy: current.solvedBy ?? session.displayName,
                 resolution: resolution.trim() || 'Linked a Knowledge page.',
                 resolvedAt: Date.now(),
-                workspace: ticket.workspace,
+                workspace: current.workspace,
                 knowledgeId,
-                details: ticket.details,
+                details: current.details,
               },
-              ...workspace.resolvedHelp.filter((entry) => entry.id !== ticket.id),
+              ...workspace.resolvedHelp.filter((entry) => entry.id !== current.id),
             ],
+            pointLedgers: writeLedger(workspace, { ...ledger, earned: ledger.earned + points }),
           }
         })
+        setToast({ message: `Help ticket documented. +${award} points.`, undo: false })
+      },
+      addKnowledgeCategory: (name) => {
+        if (!liveSession || !name.trim()) return
+        updateWorkspace((workspace, session) => {
+          const exists = workspace.knowledgeCategories.some(
+            (entry) => entry.workspace === session.workspace && entry.name.toLowerCase() === name.trim().toLowerCase(),
+          )
+          if (exists) return workspace
+          return {
+            ...workspace,
+            knowledgeCategories: [...workspace.knowledgeCategories, { name: name.trim(), workspace: session.workspace }],
+          }
+        })
+      },
+      attachKnowledgeToTask: (taskId, knowledgeId) => {
+        if (!liveSession || !knowledgeId) return
+        updateWorkspace((workspace, session) => {
+          const task = workspace.tasks.find((entry) => entry.id === taskId)
+          if (!task) return workspace
+          const already = (task.knowledgeIds ?? []).includes(knowledgeId)
+          const pageTitle = workspace.knowledgePages.find((page) => page.id === knowledgeId)?.title ?? 'Knowledge page'
+          return {
+            ...workspace,
+            tasks: workspace.tasks.map((entry) =>
+              entry.id === taskId
+                ? { ...entry, knowledgeIds: already ? entry.knowledgeIds : [...(entry.knowledgeIds ?? []), knowledgeId] }
+                : entry,
+            ),
+            notifications: already
+              ? workspace.notifications
+              : [
+                  ...activityAlerts(
+                    task.assignees,
+                    session.displayName,
+                    `${session.displayName} linked guide '${pageTitle}' on '${task.title}'`,
+                    task.title,
+                    'task',
+                    taskId,
+                  ),
+                  ...(workspace.notifications ?? []),
+                ],
+          }
+        })
+        setToast({ message: 'Knowledge page attached to the task.', undo: false })
+      },
+      setKnowledgeLinks: (kind, id, knowledgeIds) => {
+        if (!liveSession) return
+        const next = [...new Set(knowledgeIds)]
+        updateWorkspace((workspace, session) => {
+          const actor = session.displayName
+          const addedTitle = (previous: string[] | undefined) => {
+            const added = next.find((pageId) => !(previous ?? []).includes(pageId))
+            return added ? workspace.knowledgePages.find((page) => page.id === added)?.title ?? 'Knowledge page' : ''
+          }
+          if (kind === 'task') {
+            const task = workspace.tasks.find((entry) => entry.id === id)
+            const title = task ? addedTitle(task.knowledgeIds) : ''
+            return {
+              ...workspace,
+              tasks: workspace.tasks.map((entry) => (entry.id === id ? { ...entry, knowledgeIds: next } : entry)),
+              notifications:
+                task && title
+                  ? [
+                      ...activityAlerts(
+                        task.assignees,
+                        actor,
+                        `${actor} linked guide '${title}' on '${task.title}'`,
+                        task.title,
+                        'task',
+                        id,
+                      ),
+                      ...(workspace.notifications ?? []),
+                    ]
+                  : workspace.notifications,
+            }
+          }
+          if (kind === 'overflow') {
+            const task = workspace.overflowTasks.find((entry) => entry.id === id)
+            const title = task ? addedTitle(task.knowledgeIds) : ''
+            return {
+              ...workspace,
+              overflowTasks: workspace.overflowTasks.map((entry) => (entry.id === id ? { ...entry, knowledgeIds: next } : entry)),
+              notifications:
+                task && title
+                  ? [
+                      ...activityAlerts(
+                        overflowRecipients(task),
+                        actor,
+                        `${actor} linked guide '${title}' on '${task.title}'`,
+                        task.title,
+                        'overflow',
+                        id,
+                      ),
+                      ...(workspace.notifications ?? []),
+                    ]
+                  : workspace.notifications,
+            }
+          }
+          const ticket = workspace.helpTickets.find((entry) => entry.id === id)
+          const title = ticket ? addedTitle(ticket.knowledgeIds) : ''
+          return {
+            ...workspace,
+            helpTickets: workspace.helpTickets.map((entry) =>
+              entry.id === id
+                ? {
+                    ...entry,
+                    knowledgeIds: next,
+                    helpUpdatedAt: title && actor !== entry.from ? Date.now() : entry.helpUpdatedAt,
+                  }
+                : entry,
+            ),
+            notifications:
+              ticket && title
+                ? [
+                    ...activityAlerts(
+                      helpRecipients(ticket),
+                      actor,
+                      `${actor} linked guide '${title}' on your Ask for Help ticket`,
+                      ticket.title,
+                      'help',
+                      id,
+                    ),
+                    ...(workspace.notifications ?? []),
+                  ]
+                : workspace.notifications,
+          }
+        })
+      },
+      copyKnowledgeLink: (pageId) => {
+        const url = `${window.location.origin}${window.location.pathname}#knowledge/${pageId}`
+        void navigator.clipboard?.writeText(url)
+        window.location.hash = `knowledge/${pageId}`
+        setToast({ message: 'Knowledge link copied.', undo: false })
       },
       giftPoints: (to, amount, note) => {
         if (!liveSession || amount <= 0 || to === liveSession.displayName) return
@@ -1737,6 +2479,215 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ],
           }
         })
+      },
+      createHobbyGroup: (name) => {
+        const id = newId('hg')
+        if (!liveSession || !name.trim()) return id
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          hobbyGroups: [...workspace.hobbyGroups, { id, name: name.trim(), workspace: session.workspace }],
+        }))
+        return id
+      },
+      postSocialUpdate: (draft: SocialPostDraft) => {
+        const id = newId('sp')
+        if (!liveSession || !draft.groupId || !draft.title.trim() || !draft.body.trim()) return id
+        if (draft.attachEvent && (!draft.eventTitle.trim() || !draft.eventDate)) return id
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          socialPosts: [
+            {
+              id,
+              groupId: draft.groupId,
+              title: draft.title.trim(),
+              body: draft.body.trim(),
+              author: session.displayName,
+              createdAt: Date.now(),
+              photoUrl: draft.photoUrl.trim() || undefined,
+              eventTitle: draft.attachEvent ? draft.eventTitle.trim() : undefined,
+              eventDate: draft.attachEvent ? draft.eventDate : undefined,
+              eventStart: draft.attachEvent ? draft.eventStart || undefined : undefined,
+              eventEnd: draft.attachEvent ? draft.eventEnd || undefined : undefined,
+              location: draft.attachEvent ? draft.location.trim() || undefined : undefined,
+              going: [],
+              interested: [],
+              likes: [],
+              comments: [],
+              workspace: session.workspace,
+            },
+            ...workspace.socialPosts,
+          ],
+        }))
+        return id
+      },
+      toggleSocialLike: (postId) => {
+        if (!liveSession) return
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          socialPosts: workspace.socialPosts.map((post) => {
+            if (post.id !== postId) return post
+            const liked = post.likes.includes(session.displayName)
+            return {
+              ...post,
+              likes: liked ? post.likes.filter((name) => name !== session.displayName) : [...post.likes, session.displayName],
+            }
+          }),
+        }))
+      },
+      toggleSocialRsvp: (postId, rsvp) => {
+        if (!liveSession) return
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          socialPosts: workspace.socialPosts.map((post) => {
+            if (post.id !== postId) return post
+            const going = post.going ?? []
+            const interested = post.interested ?? []
+            const already = rsvp === 'going' ? going.includes(session.displayName) : interested.includes(session.displayName)
+            const withoutViewer = {
+              going: going.filter((name) => name !== session.displayName),
+              interested: interested.filter((name) => name !== session.displayName),
+            }
+            if (already) return { ...post, ...withoutViewer }
+            return {
+              ...post,
+              going: rsvp === 'going' ? [...withoutViewer.going, session.displayName] : withoutViewer.going,
+              interested: rsvp === 'interested' ? [...withoutViewer.interested, session.displayName] : withoutViewer.interested,
+            }
+          }),
+        }))
+      },
+      socialFocus,
+      openSocialEvent: (postId) => {
+        setSocialFocus(postId)
+        updateSlice((slice) => ({ ...slice, mainTab: 'social', subTabs: { ...slice.subTabs, social: 'happening' } }))
+      },
+      clearSocialFocus: () => setSocialFocus(null),
+      commentSocialPost: (postId, body) => {
+        if (!liveSession || !body.trim()) return
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          socialPosts: workspace.socialPosts.map((post) =>
+            post.id === postId
+              ? {
+                  ...post,
+                  comments: [
+                    ...post.comments,
+                    { id: newId('sc'), author: session.displayName, body: body.trim(), createdAt: Date.now() },
+                  ],
+                }
+              : post,
+          ),
+        }))
+      },
+      postShoutOut: (draft: ShoutOutDraft) => {
+        const id = newId('so')
+        if (!liveSession || !draft.to || !draft.body.trim() || draft.to === liveSession.displayName) return id
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          shoutOuts: [
+            {
+              id,
+              from: session.displayName,
+              to: draft.to,
+              category: draft.category || undefined,
+              body: draft.body.trim(),
+              createdAt: Date.now(),
+              workspace: session.workspace,
+            },
+            ...workspace.shoutOuts,
+          ],
+        }))
+        return id
+      },
+      castEomVote: (nominee, reason) => {
+        if (!liveSession || !nominee || nominee === liveSession.displayName) return
+        updateWorkspace((workspace, session) => {
+          const period = workspace.eomPeriods.find((entry) => entry.workspace === session.workspace && entry.status === 'open')
+          if (!period) return workspace
+          const existing = workspace.eomVotes.find((vote) => vote.periodId === period.id && vote.voter === session.displayName)
+          const nextVote = {
+            id: existing?.id ?? newId('eomv'),
+            periodId: period.id,
+            voter: session.displayName,
+            nominee,
+            reason: reason.trim() || undefined,
+            workspace: session.workspace,
+          }
+          return {
+            ...workspace,
+            eomVotes: existing
+              ? workspace.eomVotes.map((vote) => (vote.id === existing.id ? nextVote : vote))
+              : [nextVote, ...workspace.eomVotes],
+          }
+        })
+        setToast({ message: 'Your vote is recorded privately.', undo: false })
+      },
+      closeEomVoting: () => {
+        if (!liveSession || !allowed('canCloseEomVoting')) return
+        updateWorkspace((workspace, session) => {
+          const period = workspace.eomPeriods.find((entry) => entry.workspace === session.workspace && entry.status === 'open')
+          if (!period) return workspace
+          const votes = workspace.eomVotes.filter((vote) => vote.periodId === period.id && vote.workspace === session.workspace)
+          const tally = new Map<string, number>()
+          for (const vote of votes) tally.set(vote.nominee, (tally.get(vote.nominee) ?? 0) + 1)
+          let winner = ''
+          let best = 0
+          for (const [name, count] of [...tally.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+            if (count > best) {
+              best = count
+              winner = name
+            }
+          }
+          if (!winner) {
+            const shoutTally = new Map<string, number>()
+            for (const shout of workspace.shoutOuts.filter((entry) => entry.workspace === session.workspace)) {
+              shoutTally.set(shout.to, (shoutTally.get(shout.to) ?? 0) + 1)
+            }
+            for (const [name, count] of [...shoutTally.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+              if (count > best) {
+                best = count
+                winner = name
+              }
+            }
+          }
+          const highlights = winner
+            ? workspace.shoutOuts
+                .filter((entry) => entry.workspace === session.workspace && entry.to === winner)
+                .slice(0, 3)
+                .map((entry) => entry.body)
+            : []
+          return {
+            ...workspace,
+            eomPeriods: workspace.eomPeriods.map((entry) =>
+              entry.id === period.id
+                ? {
+                    ...entry,
+                    status: 'closed',
+                    label: entry.label.replace('Voting Open', 'Winner Announced'),
+                    winner: winner || undefined,
+                    highlights: highlights.length ? highlights : winner ? ['Recognized by the team this period.'] : [],
+                  }
+                : entry,
+            ),
+          }
+        })
+        setToast({ message: 'Voting closed. The winner is announced.', undo: false })
+      },
+      startNextEomPeriod: () => {
+        if (!liveSession || !allowed('canCloseEomVoting')) return
+        updateWorkspace((workspace, session) => {
+          const open = workspace.eomPeriods.find((entry) => entry.workspace === session.workspace && entry.status === 'open')
+          if (open) return workspace
+          const latest = [...workspace.eomPeriods]
+            .filter((entry) => entry.workspace === session.workspace)
+            .sort((a, b) => b.id.localeCompare(a.id))[0]
+          const next = nextEomPeriod(latest?.label, Date.now(), session.workspace)
+          return {
+            ...workspace,
+            eomPeriods: [next, ...workspace.eomPeriods],
+          }
+        })
+        setToast({ message: 'Next voting period is open.', undo: false })
       },
       undoLastArchive: () => {
         if (!lastArchive) return
@@ -1780,7 +2731,111 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setLastArchive(null)
         setToast(null)
       },
+      workFocus,
+      openWorkItem: (kind, id, note) => {
+        setWorkFocus({ kind, id, note })
+        updateSlice((slice) => ({ ...slice, mainTab: tabForWork(kind) }))
+      },
+      clearWorkFocus: () => setWorkFocus(null),
+      knowledgeSession,
+      knowledgePrefill,
+      openKnowledgePage: (pageId, options) => {
+        setKnowledgeSession({
+          pageId,
+          mode: options?.mode ?? 'read',
+          helpTicketId: options?.helpTicketId,
+          returnTab: options?.returnTab ?? state.mainTab,
+          returnSubTab: options?.returnSubTab ?? state.subTabs[state.mainTab],
+        })
+        setKnowledgePrefill(options?.prefill ?? null)
+        updateSlice((slice) => ({ ...slice, mainTab: 'knowledge', subTabs: { ...slice.subTabs, knowledge: 'library' } }))
+        if (pageId) window.location.hash = `knowledge/${pageId}`
+      },
+      startKnowledgeFromHelp: (ticketId) => {
+        const ticket = state.workspaceData.helpTickets.find((entry) => entry.id === ticketId)
+        if (!ticket) return
+        const family = ticket.workspace === 'family'
+        const draft = emptyKnowledgeDraft(knowledgeCategoryForHelp(ticket.category, family), ticket.title, ticket.details)
+        setKnowledgePrefill({
+          ...draft,
+          keywords: ticket.title
+            .toLowerCase()
+            .split(/[^a-z0-9]+/)
+            .filter((part) => part.length > 3)
+            .slice(0, 4),
+        })
+        setKnowledgeSession({
+          mode: 'create',
+          helpTicketId: ticketId,
+          returnTab: 'help',
+          returnSubTab: 'docs',
+        })
+        updateSlice((slice) => ({ ...slice, mainTab: 'knowledge' }))
+      },
+      closeKnowledgePage: () => {
+        const returnTab = knowledgeSession?.returnTab
+        const returnSubTab = knowledgeSession?.returnSubTab
+        setKnowledgeSession(null)
+        setKnowledgePrefill(null)
+        if (window.location.hash.startsWith('#knowledge/')) {
+          history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+        }
+        if (returnTab && returnTab !== 'knowledge') {
+          updateSlice((slice) => ({
+            ...slice,
+            mainTab: returnTab,
+            subTabs: returnSubTab ? { ...slice.subTabs, [returnTab]: returnSubTab } : slice.subTabs,
+          }))
+        }
+      },
+      notificationPrefs: normalizeNotificationPrefs(liveSlice.notificationPrefs),
+      setNotificationPref: (category: NotificationCategory, key, value) => {
+        updateSlice((slice) => ({
+          ...slice,
+          notificationPrefs: {
+            ...normalizeNotificationPrefs(slice.notificationPrefs),
+            [category]: {
+              ...normalizeNotificationPrefs(slice.notificationPrefs)[category],
+              [key]: value,
+            },
+          },
+        }))
+      },
+      markNotificationRead: (id) => {
+        updateWorkspace((workspace) => ({
+          ...workspace,
+          notifications: (workspace.notifications ?? []).map((entry) => (entry.id === id ? { ...entry, read: true } : entry)),
+        }))
+      },
+      markAllNotificationsRead: () => {
+        if (!liveSession) return
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          notifications: (workspace.notifications ?? []).map((entry) =>
+            entry.recipient === session.displayName ? { ...entry, read: true } : entry,
+          ),
+        }))
+      },
+      openNotification: (notification) => {
+        updateWorkspace((workspace) => ({
+          ...workspace,
+          notifications: (workspace.notifications ?? []).map((entry) =>
+            entry.id === notification.id ? { ...entry, read: true } : entry,
+          ),
+        }))
+        if (notification.workKind && notification.workId) {
+          setWorkFocus({ kind: notification.workKind, id: notification.workId, note: true })
+          updateSlice((slice) => ({ ...slice, mainTab: tabForWork(notification.workKind as WorkKind) }))
+          return
+        }
+        updateSlice((slice) => ({
+          ...slice,
+          mainTab: notification.tab,
+          subTabs: notification.subTab ? { ...slice.subTabs, [notification.tab]: notification.subTab } : slice.subTabs,
+        }))
+      },
       toast,
+      showToast: (message) => setToast({ message, undo: false }),
       dismissToast: () => setToast(null),
       purgeArchived: (kind, id) => {
         if (!allowed('canPurgeArchive')) return
@@ -1801,11 +2856,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (kind === 'task') {
             return { ...workspace, archivedTasks: workspace.archivedTasks.filter((entry) => entry.id !== id) }
           }
+          if (kind === 'knowledge') {
+            return {
+              ...workspace,
+              archivedKnowledgePages: (workspace.archivedKnowledgePages ?? []).filter((entry) => entry.id !== id),
+              purgedKnowledgeIds: [...new Set([...(workspace.purgedKnowledgeIds ?? []), id])],
+            }
+          }
           return { ...workspace, resolvedHelp: workspace.resolvedHelp.filter((entry) => entry.id !== id) }
         })
       },
     }
-  }, [allowed, lastArchive, liveSession, liveSlice, now, pendingNav, persona, role, signInCustom, signInPersona, state, toast, updateSlice, updateWorkspace])
+  }, [allowed, knowledgePrefill, knowledgeSession, lastArchive, liveSession, liveSlice, now, pendingNav, persona, role, signInCustom, signInPersona, socialFocus, state, toast, updateSlice, updateWorkspace, workFocus])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }

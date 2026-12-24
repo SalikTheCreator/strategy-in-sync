@@ -91,6 +91,22 @@ export function formatStamp(value: number): string {
   })
 }
 
+export function formatShortDate(value: string): string {
+  if (!value) return ''
+  return parseIso(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+export function formatNoteDay(value: string): string {
+  return parseIso(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+export function formatNoteStamp(value: number): string {
+  const date = new Date(value)
+  const day = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  return `${day} · ${time}`
+}
+
 export function syncedLabel(from: number, now: number): string {
   const delta = Math.max(0, now - from)
   if (delta < 45_000) return 'Synced just now'

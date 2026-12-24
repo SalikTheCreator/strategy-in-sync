@@ -1,5 +1,6 @@
 export type Theme = 'light' | 'dark'
 export type AccentId = 'forest' | 'slate' | 'charcoal'
+export type DesignId = 'classic' | 'compact' | 'studio' | 'bunny'
 export type WorkspaceMode = 'simple' | 'power'
 export type StorageMode = 'device' | 'cloud' | 'local-network'
 export type SessionTimeoutId = '15m' | '8h' | '7d' | '30d'
@@ -10,13 +11,13 @@ export type Priority = 'P1' | 'P2' | 'P3' | 'P4'
 export type Category =
   | 'Potential Failure'
   | 'System Enhancement'
-  | 'Timeclock'
+  | 'Timekeeping'
   | 'Geofencing'
   | 'Admin'
   | 'Home'
   | 'Family'
 export type Visibility = 'Private' | 'Publishes Thu 9 AM' | 'Shared'
-export type TeamId = 'timeclock' | 'servicenow' | 'jira' | 'management' | 'company'
+export type TeamId = 'timekeeping' | 'incidents' | 'workboard' | 'management' | 'company'
 export type EventScope =
   | TeamId
   | 'operations'
@@ -27,7 +28,7 @@ export type EventScope =
 export type EventCategory = 'System Outage' | 'Meeting' | 'Deadline' | 'Birthday' | 'PTO / Leave' | 'Holiday' | 'Milestone' | 'Task'
 export type EntryType = 'Event' | 'Holiday' | 'PTO / Leave' | 'Deadline' | 'Milestone' | 'Task'
 export type EventVisibility = 'Shared Now' | 'Private (Only Me)' | 'Scheduled Publish'
-export type CalendarPreset = 'all' | 'big' | 'pto' | 'holidays' | 'private'
+export type CalendarPreset = 'all' | 'big' | 'pto' | 'holidays' | 'private' | 'deadlines'
 export type SwapStatus = 'open' | 'offered' | 'pending-poster' | 'approved' | 'denied'
 export type ShiftRequestType = 'cover' | 'swap' | 'either'
 export type TaskStatus = 'active' | 'blocked' | 'done'
@@ -45,7 +46,10 @@ export type Permission =
   | 'canRestoreArchive'
   | 'canExportArchive'
   | 'canPurgeArchive'
+  | 'canArchiveKnowledge'
+  | 'canDelegateWork'
   | 'canEditSessionPolicy'
+  | 'canCloseEomVoting'
 export type MainTabId =
   | 'checklists'
   | 'calendar'
@@ -54,6 +58,7 @@ export type MainTabId =
   | 'help'
   | 'overflow'
   | 'knowledge'
+  | 'social'
   | 'archive'
   | 'settings'
 export type CalendarScale = 'month' | 'week' | 'day'
@@ -92,7 +97,45 @@ export type Session = {
   timeoutId: SessionTimeoutId
 }
 
-export type ChecklistOrigin = 'personal' | 'active-work' | 'overflow' | 'help'
+export type ChecklistOrigin = 'personal' | 'active-work' | 'overflow' | 'help' | 'mention' | 'social'
+
+export type KnowledgeLinkKind = 'task' | 'help' | 'overflow'
+
+export type SocialRsvp = 'going' | 'interested'
+
+export type WorkKind = 'task' | 'overflow' | 'help'
+
+export type NotificationCategory = 'mentions' | 'update' | 'deadlines' | 'pto' | 'overflow' | 'knowledge' | 'activity'
+
+export type CategoryNotificationPrefs = {
+  bell: boolean
+  checklist: boolean
+  push: boolean
+  sound: boolean
+}
+
+export type NotificationPrefs = Record<NotificationCategory, CategoryNotificationPrefs>
+
+export type WorkFocus = {
+  kind: WorkKind
+  id: string
+  note?: boolean
+}
+
+export type AppNotification = {
+  id: string
+  recipient: string
+  category: NotificationCategory
+  title: string
+  body: string
+  createdAt: number
+  read: boolean
+  tab: MainTabId
+  subTab?: string
+  workKind?: WorkKind
+  workId?: string
+  noteId?: string
+}
 
 export type ChecklistItem = {
   id: string
@@ -108,6 +151,13 @@ export type ChecklistItem = {
   dueDate?: string
   rolledDays?: number
   rolloverReason?: string
+  updateNeeded?: string
+  workKind?: WorkKind
+  notificationId?: string
+  socialRsvp?: SocialRsvp
+  delegatedBy?: string
+  requesterHelp?: boolean
+  helpReady?: boolean
 }
 
 export type Checklist = {
@@ -234,6 +284,7 @@ export type TaskNote = {
   body: string
   author: string
   createdAt: number
+  mentions?: string[]
 }
 
 export type TaskChange = {
@@ -262,11 +313,18 @@ export type LiveTask = {
   reportingManager: string
   team: TeamId
   dueDate: string
+  startDate?: string
+  ongoing?: boolean
+  updateDueDate?: string
+  updateDueTime?: string
   notes: TaskNote[]
   history: TaskRevision[]
   createdAt: number
   updatedAt: number
   createdBy: string
+  delegatedBy?: string
+  delegatedNames?: string[]
+  knowledgeIds?: string[]
   workspace: WorkspaceKind
 }
 
@@ -338,12 +396,25 @@ export type ArchivedChecklistItem = {
   workspace: WorkspaceKind
 }
 
+export type KnowledgeBlockType = 'h1' | 'h2' | 'h3' | 'paragraph' | 'bullets' | 'steps' | 'callout' | 'image'
+
+export type KnowledgeBlock = {
+  id: string
+  type: KnowledgeBlockType
+  text: string
+  items?: string[]
+  caption?: string
+  src?: string
+}
+
 export type KnowledgeVersion = {
   version: number
   title: string
   summary: string
   body: string
   category: string
+  keywords?: string[]
+  blocks?: KnowledgeBlock[]
   author: string
   at: number
   note: string
@@ -355,6 +426,8 @@ export type KnowledgePage = {
   summary: string
   body: string
   category: string
+  keywords?: string[]
+  blocks?: KnowledgeBlock[]
   author: string
   createdAt: number
   updatedAt: number
@@ -363,6 +436,24 @@ export type KnowledgePage = {
   versions: KnowledgeVersion[]
   reviewedVersion: number
   workspace: WorkspaceKind
+}
+
+export type ArchivedKnowledgePage = KnowledgePage & {
+  archivedAt: number
+  archivedBy: string
+}
+
+export type KnowledgeCategory = {
+  name: string
+  workspace: WorkspaceKind
+}
+
+export type KnowledgeSession = {
+  pageId?: string
+  mode: 'read' | 'edit' | 'create'
+  helpTicketId?: string
+  returnTab?: MainTabId
+  returnSubTab?: string
 }
 
 export type SourceHistoryEntry = {
@@ -385,8 +476,16 @@ export type OverflowTask = {
   createdAt: number
   completedAt?: number
   dueDate?: string
+  startDate?: string
+  ongoing?: boolean
+  updateDueDate?: string
+  updateDueTime?: string
+  notes?: TaskNote[]
   rolledDays?: number
   history?: SourceHistoryEntry[]
+  helpers?: string[]
+  delegatedBy?: string
+  delegatedNames?: string[]
   workspace: WorkspaceKind
 }
 
@@ -406,13 +505,26 @@ export type HelpTicket = {
   category: Category
   from: string
   assignee?: string
-  status: 'open' | 'picked' | 'resolved'
+  status: 'open' | 'picked' | 'needs-docs' | 'resolved'
+  solvedBy?: string
+  solvedAt?: number
   replies: HelpReply[]
   knowledgeIds: string[]
+  bounty?: number
   createdAt: number
   dueDate?: string
+  startDate?: string
+  ongoing?: boolean
+  updateDueDate?: string
+  updateDueTime?: string
+  notes?: TaskNote[]
   rolledDays?: number
   history?: SourceHistoryEntry[]
+  helpers?: string[]
+  delegatedBy?: string
+  delegatedNames?: string[]
+  helpUpdatedAt?: number
+  helpSeenAt?: number
   workspace: WorkspaceKind
 }
 
@@ -444,7 +556,17 @@ export type KnowledgeDraft = {
   summary: string
   body: string
   category: string
+  keywords: string[]
+  blocks: KnowledgeBlock[]
   note: string
+}
+
+export type WorkDateDraft = {
+  startDate: string
+  dueDate: string
+  ongoing: boolean
+  updateDueDate: string
+  updateDueTime: string
 }
 
 export type OverflowDraft = {
@@ -454,13 +576,94 @@ export type OverflowDraft = {
   team: TeamId
   knowledgeIds: string[]
   bounty: number
-}
+} & WorkDateDraft
 
 export type HelpDraft = {
   title: string
   details: string
   priority: Priority
   category: Category
+  bounty: number
+} & WorkDateDraft
+
+export type HobbyGroup = {
+  id: string
+  name: string
+  workspace: WorkspaceKind
+}
+
+export type SocialComment = {
+  id: string
+  author: string
+  body: string
+  createdAt: number
+}
+
+export type SocialPost = {
+  id: string
+  groupId: string
+  title: string
+  body: string
+  author: string
+  createdAt: number
+  photoUrl?: string
+  eventTitle?: string
+  eventDate?: string
+  eventStart?: string
+  eventEnd?: string
+  location?: string
+  going: string[]
+  interested: string[]
+  likes: string[]
+  comments: SocialComment[]
+  workspace: WorkspaceKind
+}
+
+export type ShoutOut = {
+  id: string
+  from: string
+  to: string
+  category?: string
+  body: string
+  createdAt: number
+  workspace: WorkspaceKind
+}
+
+export type EomPeriod = {
+  id: string
+  label: string
+  status: 'open' | 'closed'
+  winner?: string
+  highlights: string[]
+  workspace: WorkspaceKind
+}
+
+export type EomVote = {
+  id: string
+  periodId: string
+  voter: string
+  nominee: string
+  reason?: string
+  workspace: WorkspaceKind
+}
+
+export type SocialPostDraft = {
+  groupId: string
+  title: string
+  body: string
+  photoUrl: string
+  attachEvent: boolean
+  eventTitle: string
+  eventDate: string
+  eventStart: string
+  eventEnd: string
+  location: string
+}
+
+export type ShoutOutDraft = {
+  to: string
+  category: string
+  body: string
 }
 
 export type WorkspaceData = {
@@ -477,10 +680,19 @@ export type WorkspaceData = {
   calendarDefaultPreset: CalendarPreset
   archivedChecklistItems: ArchivedChecklistItem[]
   knowledgePages: KnowledgePage[]
+  archivedKnowledgePages: ArchivedKnowledgePage[]
+  purgedKnowledgeIds: string[]
+  knowledgeCategories: KnowledgeCategory[]
   overflowTasks: OverflowTask[]
   helpTickets: HelpTicket[]
   pointLedgers: PointLedger[]
   pointGifts: PointGift[]
+  notifications: AppNotification[]
+  hobbyGroups: HobbyGroup[]
+  socialPosts: SocialPost[]
+  shoutOuts: ShoutOut[]
+  eomPeriods: EomPeriod[]
+  eomVotes: EomVote[]
 }
 
 export type AccountSlice = {
@@ -492,11 +704,13 @@ export type AccountSlice = {
   mainTab: MainTabId
   subTabs: Record<string, string>
   checklistDrafts: Record<string, ChecklistDraftState>
+  notificationPrefs: NotificationPrefs
 }
 
 export type PersistedState = {
   theme: Theme
   accent: AccentId
+  design: DesignId
   storageMode: StorageMode
   sessionTimeout: SessionTimeoutId
   mode: WorkspaceMode
@@ -559,6 +773,11 @@ export type TaskDraft = {
   reportingManager: string
   team: TeamId
   dueDate: string
+  startDate: string
+  ongoing: boolean
+  updateDueDate: string
+  updateDueTime: string
+  knowledgeIds: string[]
 }
 
 export type ShiftPostDraft = {

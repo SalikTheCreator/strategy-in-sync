@@ -1,15 +1,22 @@
+import { needsUpdate, notesOf, updateNeededLabel, workVisibleOnToday } from './workDates'
 import type {
+  AppNotification,
   ChecklistDraftState,
   ChecklistItem,
   HelpTicket,
   KnowledgePage,
   LiveTask,
+  NotificationPrefs,
   OverflowTask,
+  SocialPost,
   WorkspaceData,
 } from '../types'
+import { suggestKnowledgePages } from './knowledge'
+import { isSocialEvent, postEventLabel, rsvpOf } from './social'
 
 export const GIFT_ALLOWANCE = 50
 export const OVERFLOW_BASE_POINTS = 10
+export const HELP_BASE_POINTS = 10
 
 export function weekKey(now: number): string {
   const date = new Date(now)
@@ -26,6 +33,8 @@ export function sourceLabel(origin: ChecklistItem['origin']): string {
   if (origin === 'active-work') return 'From Active Work'
   if (origin === 'overflow') return 'From Overflow'
   if (origin === 'help') return 'From Ask for Help'
+  if (origin === 'mention') return '@Mention'
+  if (origin === 'social') return 'From Social'
   return 'Personal'
 }
 
@@ -33,6 +42,8 @@ export function sourceTabLabel(origin: ChecklistItem['origin']): string {
   if (origin === 'active-work') return 'Active Work'
   if (origin === 'overflow') return 'Overflow'
   if (origin === 'help') return 'Ask for Help'
+  if (origin === 'mention') return 'the note'
+  if (origin === 'social') return 'Social'
   return 'Checklists'
 }
 
@@ -82,97 +93,197 @@ export function draftSummary(items: ChecklistItem[], draft: ChecklistDraftState 
   return parts.join(', ') || 'No staged changes.'
 }
 
-function dueVisible(dueDate: string | undefined, today: string): boolean {
-  return !dueDate || dueDate <= today
-}
-
 export function syncedItemsFor(
   workspace: WorkspaceData,
   viewer: string,
   today: string,
   workspaceKind: 'team' | 'family',
+  prefs?: NotificationPrefs,
+  notifications: AppNotification[] = [],
 ): ChecklistItem[] {
+  const showUpdates = prefs?.update.checklist !== false
   const tasks = workspace.tasks
     .filter((task) => task.workspace === workspaceKind && task.assignees.includes(viewer) && task.status !== 'done')
-    .filter((task) => dueVisible(task.dueDate, today))
-    .map((task) => taskToItem(task))
+    .filter(
+      (task) =>
+        workVisibleOnToday(task, today) ||
+        (showUpdates && needsUpdate(task, today)) ||
+        Boolean(task.delegatedNames?.includes(viewer)),
+    )
+    .map((task) => taskToItem(task, today, showUpdates, viewer))
   const overflow = workspace.overflowTasks
-    .filter((task) => task.workspace === workspaceKind && task.claimedBy === viewer && task.status === 'claimed')
-    .filter((task) => dueVisible(task.dueDate, today))
-    .map((task) => overflowToItem(task))
-  const help = workspace.helpTickets
-    .filter((ticket) => ticket.workspace === workspaceKind && ticket.assignee === viewer && ticket.status === 'picked')
-    .filter((ticket) => dueVisible(ticket.dueDate, today))
-    .map((ticket) => helpToItem(ticket))
-  return [...tasks, ...overflow, ...help]
+    .filter(
+      (task) =>
+        task.workspace === workspaceKind &&
+        task.status !== 'done' &&
+        (task.claimedBy === viewer || (task.helpers ?? []).includes(viewer) || (task.delegatedNames ?? []).includes(viewer)),
+    )
+    .filter(
+      (task) =>
+        workVisibleOnToday(task, today) ||
+        (showUpdates && needsUpdate(task, today)) ||
+        Boolean(task.delegatedNames?.includes(viewer) || (task.helpers ?? []).includes(viewer)),
+    )
+    .map((task) => overflowToItem(task, today, showUpdates, viewer))
+  const helpAssigned = workspace.helpTickets
+    .filter(
+      (ticket) =>
+        ticket.workspace === workspaceKind &&
+        ticket.status === 'picked' &&
+        (ticket.assignee === viewer || (ticket.helpers ?? []).includes(viewer) || (ticket.delegatedNames ?? []).includes(viewer)),
+    )
+    .filter(
+      (ticket) =>
+        workVisibleOnToday(ticket, today) ||
+        (showUpdates && needsUpdate(ticket, today)) ||
+        Boolean(ticket.delegatedNames?.includes(viewer) || (ticket.helpers ?? []).includes(viewer)),
+    )
+    .map((ticket) => helpToItem(ticket, today, showUpdates, viewer))
+  const helpRequested = workspace.helpTickets
+    .filter(
+      (ticket) =>
+        ticket.workspace === workspaceKind &&
+        ticket.from === viewer &&
+        (ticket.status === 'open' || ticket.status === 'picked') &&
+        !helpAssigned.some((item) => item.sourceId === ticket.id),
+    )
+    .map((ticket) => requesterHelpToItem(ticket))
+  const help = [...helpAssigned, ...helpRequested]
+  const mentions =
+    prefs?.mentions.checklist === false
+      ? []
+      : notifications
+          .filter((entry) => entry.recipient === viewer && entry.category === 'mentions' && !entry.read)
+          .map((entry) => mentionToItem(entry))
+  const social = workspace.socialPosts
+    .filter((post) => post.workspace === workspaceKind && isSocialEvent(post) && rsvpOf(post, viewer))
+    .filter((post) => !post.eventDate || post.eventDate >= today)
+    .map((post) => socialToItem(post, workspace.hobbyGroups, viewer))
+  return [...mentions, ...social, ...tasks, ...overflow, ...help]
 }
 
-function taskToItem(task: LiveTask): ChecklistItem {
+function socialToItem(post: SocialPost, groups: WorkspaceData['hobbyGroups'], viewer: string): ChecklistItem {
+  const rsvp = rsvpOf(post, viewer) ?? 'interested'
+  const when = [post.eventDate, post.eventStart].filter(Boolean).join(' · ')
+  return {
+    id: `sync-social-${post.id}`,
+    title: postEventLabel(post, groups),
+    priority: 'P3',
+    category: 'Admin',
+    visibility: 'Shared',
+    dueLabel: when || 'Social event',
+    assignee: viewer,
+    source: 'Social',
+    origin: 'social',
+    sourceId: post.id,
+    dueDate: post.eventDate,
+    socialRsvp: rsvp,
+  }
+}
+
+function delegatedByFor(item: { delegatedBy?: string; delegatedNames?: string[] }, viewer: string): string | undefined {
+  return item.delegatedNames?.includes(viewer) ? item.delegatedBy : undefined
+}
+
+function taskToItem(task: LiveTask, today: string, showUpdates: boolean, viewer: string): ChecklistItem {
   return {
     id: `sync-task-${task.id}`,
     title: task.title,
     priority: task.priority,
     category: task.category,
     visibility: 'Shared',
-    dueLabel: task.dueDate,
+    dueLabel: task.ongoing ? 'Ongoing' : task.dueDate,
     assignee: task.assignees[0] ?? '',
     source: 'Active Work',
     origin: 'active-work',
     sourceId: task.id,
     dueDate: task.dueDate,
+    updateNeeded: showUpdates && needsUpdate(task, today) ? updateNeededLabel(task, today) : undefined,
+    workKind: 'task',
+    delegatedBy: delegatedByFor(task, viewer),
   }
 }
 
-function overflowToItem(task: OverflowTask): ChecklistItem {
+function overflowToItem(task: OverflowTask, today: string, showUpdates: boolean, viewer: string): ChecklistItem {
   return {
     id: `sync-overflow-${task.id}`,
     title: task.title,
     priority: task.priority,
     category: task.category,
     visibility: 'Shared',
-    dueLabel: task.dueDate ?? 'Today',
+    dueLabel: task.ongoing ? 'Ongoing' : (task.dueDate ?? 'Today'),
     assignee: task.claimedBy ?? '',
     source: 'Overflow',
     origin: 'overflow',
     sourceId: task.id,
     dueDate: task.dueDate,
     rolledDays: task.rolledDays,
+    updateNeeded: showUpdates && needsUpdate({ ...task, notes: notesOf(task) }, today) ? updateNeededLabel(task, today) : undefined,
+    workKind: 'overflow',
+    delegatedBy: delegatedByFor(task, viewer),
   }
 }
 
-function helpToItem(ticket: HelpTicket): ChecklistItem {
+function helpToItem(ticket: HelpTicket, today: string, showUpdates: boolean, viewer: string): ChecklistItem {
   return {
     id: `sync-help-${ticket.id}`,
     title: ticket.title,
     priority: ticket.priority,
     category: ticket.category,
     visibility: 'Shared',
-    dueLabel: ticket.dueDate ?? 'Today',
+    dueLabel: ticket.ongoing ? 'Ongoing' : (ticket.dueDate ?? 'Today'),
     assignee: ticket.assignee ?? '',
     source: 'Ask for Help',
     origin: 'help',
     sourceId: ticket.id,
     dueDate: ticket.dueDate,
     rolledDays: ticket.rolledDays,
+    updateNeeded: showUpdates && needsUpdate({ ...ticket, notes: notesOf(ticket) }, today) ? updateNeededLabel(ticket, today) : undefined,
+    workKind: 'help',
+    delegatedBy: delegatedByFor(ticket, viewer),
+  }
+}
+
+function requesterHelpToItem(ticket: HelpTicket): ChecklistItem {
+  const helpReady = Boolean(ticket.helpUpdatedAt && ticket.helpUpdatedAt > (ticket.helpSeenAt ?? 0))
+  return {
+    id: `sync-help-own-${ticket.id}`,
+    title: ticket.title,
+    priority: ticket.priority,
+    category: ticket.category,
+    visibility: 'Shared',
+    dueLabel: ticket.ongoing ? 'Ongoing' : (ticket.dueDate ?? 'Open'),
+    assignee: ticket.from,
+    source: helpReady ? 'From Ask for Help · New Help Added' : 'From Ask for Help · Waiting on Help',
+    origin: 'help',
+    sourceId: ticket.id,
+    dueDate: ticket.dueDate,
+    workKind: 'help',
+    requesterHelp: true,
+    helpReady,
+  }
+}
+
+function mentionToItem(entry: AppNotification): ChecklistItem {
+  return {
+    id: `sync-mention-${entry.id}`,
+    title: entry.title,
+    priority: 'P3',
+    category: 'Admin',
+    visibility: 'Private',
+    dueLabel: 'Today',
+    assignee: entry.recipient,
+    source: entry.body,
+    origin: 'mention',
+    sourceId: entry.workId,
+    dueDate: undefined,
+    workKind: entry.workKind,
+    notificationId: entry.id,
   }
 }
 
 export function similarKnowledge(pages: KnowledgePage[], title: string, ignoreId?: string): KnowledgePage | undefined {
-  const normalize = (value: string) =>
-    value
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim()
-  const needle = normalize(title)
-  if (needle.length < 4) return undefined
-  return pages.find((page) => {
-    if (page.id === ignoreId) return false
-    const hay = normalize(page.title)
-    if (hay === needle || hay.includes(needle) || needle.includes(hay)) return true
-    const left = new Set(needle.split(' ').filter((part) => part.length > 3))
-    const overlap = hay.split(' ').filter((part) => left.has(part)).length
-    return overlap >= 2
-  })
+  return suggestKnowledgePages(pages, title, '', [], ignoreId)[0]
 }
 
 export function giftRemaining(ledger: { giftSpent: number; weekKey: string } | undefined, currentWeek: string): number {

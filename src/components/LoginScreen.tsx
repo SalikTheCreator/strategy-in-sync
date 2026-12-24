@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { BunnyCharm } from './BunnyMarks'
 import { PERSONAS, SESSION_TIMEOUTS, STORAGE_MODES } from '../data'
 import { useApp } from '../state/context'
 import type { SessionTimeoutId } from '../types'
@@ -25,6 +26,7 @@ export function LoginScreen() {
       <div className="login-top">
         <div className="brand">
           <div className="brand-mark">SiS</div>
+          <BunnyCharm kind="unicorn" />
           <div className="brand-copy">
             <strong>Strategy in Sync</strong>
             <span>Northstar Ops workspace</span>
@@ -50,7 +52,9 @@ export function LoginScreen() {
         </section>
 
         <section className="card login-card">
-          <h2>Sign in</h2>
+          <h2>
+            Sign in <BunnyCharm kind="boba" />
+          </h2>
           <p className="lede">Use a Northstar Ops demo account, or jump in with one click.</p>
 
           <form onSubmit={onSubmit}>

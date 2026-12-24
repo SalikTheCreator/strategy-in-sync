@@ -1,11 +1,54 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
 import { EventEditor } from '../components/EventEditor'
 import { Modal } from '../components/Modal'
 import { CALENDAR_PRESETS, TEAMS, scopeLabel, teamLabel } from '../data'
 import { addDays, datesInRange, formatClock, isoDate, monthGrid, parseIso, startOfWeek } from '../lib/time'
+import { isSocialEvent, postEventLabel, rsvpOf, rsvpSummary } from '../lib/social'
+import { calendarWorkMarks, type CalendarWorkMark } from '../lib/workDates'
 import { eventVisibleTo } from '../lib/visibility'
 import { useApp } from '../state/context'
-import type { CalendarPreset, CalendarScale, LeaveEntry, SisEvent, TeamId } from '../types'
+import type { CalendarPreset, CalendarScale, LeaveEntry, SisEvent, SocialPost, TeamId } from '../types'
+
+function SocialCalendarDetail({
+  post,
+  viewer,
+  onRsvp,
+  onClose,
+}: {
+  post: SocialPost
+  viewer: string
+  onRsvp: (postId: string, rsvp: 'going' | 'interested') => void
+  onClose: () => void
+}) {
+  const mine = rsvpOf(post, viewer)
+  return (
+    <>
+      <p className="muted">
+        {post.eventDate}
+        {post.eventStart ? ` · ${formatClock(post.eventStart)}` : ''}
+        {post.eventEnd ? `–${formatClock(post.eventEnd)}` : ''}
+        {post.location ? ` · ${post.location}` : ''}
+      </p>
+      <div className="pill-row" style={{ marginTop: 12 }}>
+        <button className="storage-pill" type="button" aria-pressed={mine === 'interested'} onClick={() => onRsvp(post.id, 'interested')}>
+          Interested
+        </button>
+        <button className="storage-pill" type="button" aria-pressed={mine === 'going'} onClick={() => onRsvp(post.id, 'going')}>
+          Going
+        </button>
+      </div>
+      <p className="muted" style={{ marginTop: 10 }}>
+        {rsvpSummary(post)}
+      </p>
+      <div className="pill-row" style={{ marginTop: 14 }}>
+        <button className="btn secondary" type="button" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </>
+  )
+}
 
 function leaveOnDay(entries: LeaveEntry[], day: string) {
   return entries.filter((entry) => datesInRange(entry.start, entry.end).includes(day))
@@ -35,6 +78,7 @@ function matchesPreset(event: SisEvent, preset: CalendarPreset) {
   if (preset === 'big') return event.priority === 'P1' || event.priority === 'P2' || event.scope === 'company'
   if (preset === 'pto') return event.entryType === 'PTO / Leave' || event.category === 'PTO / Leave'
   if (preset === 'holidays') return event.entryType === 'Holiday' || event.category === 'Holiday'
+  if (preset === 'deadlines') return false
   return event.visibility === 'Private (Only Me)' || event.scope === 'private'
 }
 
@@ -59,15 +103,16 @@ function VisibilityMark({ event }: { event: SisEvent }) {
 }
 
 export function CalendarPage() {
-  const { state, persona, now, can, addEvent, updateEvent, requestPto, setCalendarDefaultPreset, setMainTab, setSubTab } = useApp()
+  const { state, persona, now, can, addEvent, updateEvent, requestPto, setCalendarDefaultPreset, setMainTab, setSubTab, openWorkItem, toggleSocialRsvp } =
+    useApp()
   const family = persona?.workspace === 'family'
   const [scale, setScale] = useState<CalendarScale>(defaultCalendarScale)
   const [cursor, setCursor] = useState(() => new Date())
   const [preset, setPreset] = useState<CalendarPreset>(state.workspaceData.calendarDefaultPreset)
   const [enabledTeams, setEnabledTeams] = useState<Record<TeamId, boolean>>({
-    timeclock: true,
-    servicenow: true,
-    jira: true,
+    timekeeping: true,
+    incidents: true,
+    workboard: true,
     management: true,
     company: true,
   })
@@ -75,6 +120,10 @@ export function CalendarPage() {
   const [detail, setDetail] = useState<{ kind: 'event'; event: SisEvent } | { kind: 'leave'; leave: LeaveEntry } | null>(
     null,
   )
+  const [showSocialEvents, setShowSocialEvents] = useState(false)
+  const [socialDetailId, setSocialDetailId] = useState<string | null>(null)
+  const [compactMonth, setCompactMonth] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches)
+  const [selectedMobileDate, setSelectedMobileDate] = useState(() => isoDate(new Date()))
   const [jumpOpen, setJumpOpen] = useState(false)
   const [jumpMonth, setJumpMonth] = useState(cursor.getMonth())
   const [jumpYear, setJumpYear] = useState(cursor.getFullYear())
@@ -87,11 +136,24 @@ export function CalendarPage() {
   const viewer = persona?.name ?? state.session?.displayName
   const today = isoDate(new Date(now))
 
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)')
+    const sync = () => setCompactMonth(media.matches)
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
+
+  useEffect(() => {
+    setSelectedMobileDate(today)
+  }, [today])
+
   const leave = useMemo(() => {
     return state.workspaceData.leaveRequests
       .filter((entry) => (entry.workspace ?? 'team') === workspace)
       .filter((entry) => family || enabledTeams[entry.team] || entry.team === 'company')
       .filter((entry) => {
+        if (preset === 'deadlines') return false
         if (preset === 'all' || preset === 'pto') return true
         if (preset === 'big') return entry.team === 'company'
         return false
@@ -112,6 +174,27 @@ export function CalendarPage() {
       })
   }, [enabledTeams, family, preset, state.workspaceData.events, viewer, workspace])
 
+  const socialEvents = useMemo(() => {
+    if (!showSocialEvents) return []
+    return state.workspaceData.socialPosts.filter((post) => post.workspace === workspace && isSocialEvent(post))
+  }, [showSocialEvents, state.workspaceData.socialPosts, workspace])
+  const socialDetail = socialDetailId
+    ? state.workspaceData.socialPosts.find((post) => post.id === socialDetailId) ?? null
+    : null
+
+  const workMarks = useMemo(() => {
+    if (preset !== 'all' && preset !== 'deadlines') return []
+    return calendarWorkMarks(state.workspaceData, workspace).filter((mark) => {
+      if (family) return true
+      if (!mark.team) return true
+      return enabledTeams[mark.team] || mark.team === 'company'
+    })
+  }, [enabledTeams, family, preset, state.workspaceData, workspace])
+
+  function openMark(mark: CalendarWorkMark) {
+    openWorkItem(mark.source, mark.sourceId)
+  }
+
   function openJump() {
     setJumpMonth(cursor.getMonth())
     setJumpYear(cursor.getFullYear())
@@ -130,7 +213,9 @@ export function CalendarPage() {
     <section className="panel solo">
       <div className="panel-head">
         <div>
-          <h2>Calendar</h2>
+          <h2>
+            Calendar <BunnyCharmRow kinds={['bunny', 'star']} />
+          </h2>
           <p>
             {family
               ? 'Month, week, and day views for household plans. Add or edit entries from Schedule.'
@@ -161,6 +246,14 @@ export function CalendarPage() {
             {item.label}
           </button>
         ))}
+        <button
+          className="storage-pill"
+          type="button"
+          aria-pressed={showSocialEvents}
+          onClick={() => setShowSocialEvents((value) => !value)}
+        >
+          Social Events
+        </button>
         {can('canCustomizeCalendar') ? (
           <button className="btn secondary compact" type="button" onClick={() => {
             setDefaultDraft(state.workspaceData.calendarDefaultPreset)
@@ -179,9 +272,9 @@ export function CalendarPage() {
             aria-pressed={allTeamsOn}
             onClick={() =>
               setEnabledTeams({
-                timeclock: true,
-                servicenow: true,
-                jira: true,
+                timekeeping: true,
+                incidents: true,
+                workboard: true,
                 management: true,
                 company: true,
               })
@@ -230,7 +323,14 @@ export function CalendarPage() {
         >
           Previous
         </button>
-        <button className="btn secondary" type="button" onClick={() => setCursor(new Date(now))}>
+        <button
+          className="btn secondary"
+          type="button"
+          onClick={() => {
+            setCursor(new Date(now))
+            setSelectedMobileDate(isoDate(new Date(now)))
+          }}
+        >
           Today
         </button>
         <button className="cal-date-btn" type="button" onClick={openJump} aria-label="Jump to month, year, or date">
@@ -251,7 +351,7 @@ export function CalendarPage() {
       </div>
 
       {scale === 'month' ? (
-        <div className="cal-grid">
+        <div className={`cal-grid ${compactMonth ? 'compact-month' : ''}`}>
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
             <div key={day} className="cal-dow">
               {day}
@@ -260,23 +360,50 @@ export function CalendarPage() {
           {monthGrid(cursor.getFullYear(), cursor.getMonth()).map((date) => {
             const key = isoDate(date)
             const inMonth = date.getMonth() === cursor.getMonth()
+            const dayLeave = leaveOnDay(leave, key)
+            const dayMarks = workMarks.filter((mark) => mark.date === key)
+            const daySocial = socialEvents.filter((post) => post.eventDate === key)
+            const dayEvents = events.filter((event) => event.date === key)
+            const dots = [
+              ...dayLeave.map((entry) => ({ key: entry.id, className: 'pto' })),
+              ...dayMarks.map((mark) => ({ key: mark.id, className: mark.priority.toLowerCase() })),
+              ...daySocial.map((post) => ({ key: post.id, className: 'social' })),
+              ...dayEvents.map((event) => ({ key: event.id, className: event.priority.toLowerCase() })),
+            ]
             return (
               <div
                 key={key}
-                className={`cal-cell clickable ${inMonth ? '' : 'muted-day'} ${key === today ? 'today' : ''}`}
-                onClick={() => jumpToDay(key)}
+                className={`cal-cell clickable ${compactMonth ? 'compact' : ''} ${inMonth ? '' : 'muted-day'} ${key === today ? 'today' : ''} ${compactMonth && key === selectedMobileDate ? 'selected' : ''}`}
+                onClick={() => (compactMonth ? setSelectedMobileDate(key) : jumpToDay(key))}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault()
-                    jumpToDay(key)
+                    if (compactMonth) setSelectedMobileDate(key)
+                    else jumpToDay(key)
                   }
                 }}
                 role="button"
                 tabIndex={0}
-                aria-label={`Open ${key}`}
+                aria-label={compactMonth ? `Select ${key}` : `Open ${key}`}
+                aria-pressed={compactMonth ? key === selectedMobileDate : undefined}
               >
-                <div className="cal-num">{date.getDate()}</div>
-                {leaveOnDay(leave, key).map((entry) => (
+                {compactMonth ? (
+                  <div className="cal-num-row">
+                    <div className="cal-num">{date.getDate()}</div>
+                    {dots.length > 4 ? <span className="cal-more">+{dots.length - 4}</span> : null}
+                  </div>
+                ) : (
+                  <div className="cal-num">{date.getDate()}</div>
+                )}
+                {compactMonth ? (
+                  <div className="cal-dots" aria-hidden="true">
+                    {dots.slice(0, 4).map((dot) => (
+                      <span key={dot.key} className={`cal-dot ${dot.className}`} />
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                {dayLeave.map((entry) => (
                   <button
                     key={entry.id}
                     type="button"
@@ -292,9 +419,40 @@ export function CalendarPage() {
                     <span className="leave-short">{entry.person.split(' ')[0]?.[0]}</span>
                   </button>
                 ))}
-                {events
-                  .filter((event) => event.date === key)
-                  .map((event) => (
+                {dayMarks.map((mark) => (
+                    <button
+                      key={mark.id}
+                      type="button"
+                      className={`event-chip work-mark ${mark.priority.toLowerCase()}`}
+                      onClick={(click) => {
+                        click.stopPropagation()
+                        openMark(mark)
+                      }}
+                    >
+                      <span className="event-full">
+                        <span className={`prio-dot ${mark.priority.toLowerCase()}`} aria-hidden="true" />
+                        {mark.label}
+                      </span>
+                      <span className="event-short">
+                        <span className={`prio-dot ${mark.priority.toLowerCase()}`} aria-hidden="true" />
+                      </span>
+                    </button>
+                  ))}
+                {daySocial.map((post) => (
+                    <button
+                      key={post.id}
+                      type="button"
+                      className="event-chip social-event-chip"
+                      onClick={(click) => {
+                        click.stopPropagation()
+                        setSocialDetailId(post.id)
+                      }}
+                    >
+                      <span className="event-full">{postEventLabel(post, state.workspaceData.hobbyGroups)}</span>
+                      <span className="event-short">★</span>
+                    </button>
+                  ))}
+                {dayEvents.map((event) => (
                     <button
                       key={event.id}
                       type="button"
@@ -315,9 +473,81 @@ export function CalendarPage() {
                       </span>
                     </button>
                   ))}
+                  </>
+                )}
               </div>
             )
           })}
+        </div>
+      ) : null}
+
+      {scale === 'month' && compactMonth ? (
+        <div className="day-agenda">
+          <h3>
+            {parseIso(selectedMobileDate).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+          </h3>
+          {leaveOnDay(leave, selectedMobileDate).map((entry) => (
+            <button key={entry.id} type="button" className="item-card click-card" onClick={() => setDetail({ kind: 'leave', leave: entry })}>
+              <span className={`leave inline ${leaveClass(entry.status)}`}>{leaveLabel(entry.status)} Leave</span>
+              <h3 style={{ marginTop: 8 }}>{entry.person}</h3>
+              <p className="muted">{entry.note}</p>
+            </button>
+          ))}
+          {workMarks
+            .filter((mark) => mark.date === selectedMobileDate)
+            .map((mark) => (
+              <button
+                key={mark.id}
+                type="button"
+                className={`item-card click-card accent-${mark.priority.toLowerCase()}`}
+                onClick={() => openMark(mark)}
+              >
+                <div className="row-between">
+                  <h3>{mark.label}</h3>
+                  <span className={`badge ${mark.priority.toLowerCase()}`}>{mark.priority}</span>
+                </div>
+                <p className="muted">{mark.kind === 'deadline' ? 'Task deadline' : 'Update due check-in'}</p>
+              </button>
+            ))}
+          {socialEvents
+            .filter((post) => post.eventDate === selectedMobileDate)
+            .map((post) => (
+              <button key={post.id} type="button" className="item-card click-card social-event-chip" onClick={() => setSocialDetailId(post.id)}>
+                <h3>{postEventLabel(post, state.workspaceData.hobbyGroups)}</h3>
+                <p className="muted">
+                  {post.eventStart ? formatClock(post.eventStart) : 'Social event'}
+                  {post.eventEnd ? `–${formatClock(post.eventEnd)}` : ''}
+                  {post.location ? ` · ${post.location}` : ''}
+                </p>
+              </button>
+            ))}
+          {events
+            .filter((event) => event.date === selectedMobileDate)
+            .map((event) => (
+              <button
+                key={event.id}
+                type="button"
+                className={`item-card click-card accent-${event.priority.toLowerCase()}`}
+                onClick={() => setDetail({ kind: 'event', event })}
+              >
+                <div className="row-between">
+                  <h3>{event.title}</h3>
+                  <span className={`badge ${event.priority.toLowerCase()}`}>{event.priority}</span>
+                </div>
+                <p className="muted">
+                  {formatClock(event.startTime)}–{formatClock(event.endTime)} · {scopeLabel(event.scope)}
+                </p>
+              </button>
+            ))}
+          {!leaveOnDay(leave, selectedMobileDate).length &&
+          !workMarks.some((mark) => mark.date === selectedMobileDate) &&
+          !socialEvents.some((post) => post.eventDate === selectedMobileDate) &&
+          !events.some((event) => event.date === selectedMobileDate) ? (
+            <p className="empty">
+              <BunnyCharm kind="boba" />
+              Nothing scheduled for this day.
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -341,6 +571,31 @@ export function CalendarPage() {
                     {entry.person} · {leaveLabel(entry.status)} Leave
                   </button>
                 ))}
+                {workMarks
+                  .filter((mark) => mark.date === key)
+                  .map((mark) => (
+                    <button
+                      key={mark.id}
+                      type="button"
+                      className={`event-chip week work-mark ${mark.priority.toLowerCase()}`}
+                      onClick={() => openMark(mark)}
+                    >
+                      <span className={`prio-dot ${mark.priority.toLowerCase()}`} aria-hidden="true" />
+                      {mark.label}
+                    </button>
+                  ))}
+                {socialEvents
+                  .filter((post) => post.eventDate === key)
+                  .map((post) => (
+                    <button
+                      key={post.id}
+                      type="button"
+                      className="event-chip week social-event-chip"
+                      onClick={() => setSocialDetailId(post.id)}
+                    >
+                      {postEventLabel(post, state.workspaceData.hobbyGroups)}
+                    </button>
+                  ))}
                 {events
                   .filter((event) => event.date === key)
                   .map((event) => (
@@ -373,6 +628,41 @@ export function CalendarPage() {
               </p>
             </button>
           ))}
+          {workMarks
+            .filter((mark) => mark.date === isoDate(cursor))
+            .map((mark) => (
+              <button
+                key={mark.id}
+                type="button"
+                className={`item-card click-card accent-${mark.priority.toLowerCase()}`}
+                onClick={() => openMark(mark)}
+              >
+                <div className="row-between">
+                  <h3>
+                    <span className={`prio-dot ${mark.priority.toLowerCase()}`} aria-hidden="true" /> {mark.label}
+                  </h3>
+                  <span className={`badge ${mark.priority.toLowerCase()}`}>{mark.priority}</span>
+                </div>
+                <p className="muted">{mark.kind === 'deadline' ? 'Task deadline' : 'Update due check-in'}</p>
+              </button>
+            ))}
+          {socialEvents
+            .filter((post) => post.eventDate === isoDate(cursor))
+            .map((post) => (
+              <button
+                key={post.id}
+                type="button"
+                className="item-card click-card social-event-chip"
+                onClick={() => setSocialDetailId(post.id)}
+              >
+                <h3>{postEventLabel(post, state.workspaceData.hobbyGroups)}</h3>
+                <p className="muted">
+                  {post.eventStart ? formatClock(post.eventStart) : 'Social event'}
+                  {post.eventEnd ? `–${formatClock(post.eventEnd)}` : ''}
+                  {post.location ? ` · ${post.location}` : ''}
+                </p>
+              </button>
+            ))}
           {events
             .filter((event) => event.date === isoDate(cursor))
             .map((event) => (
@@ -398,8 +688,14 @@ export function CalendarPage() {
                 </div>
               </button>
             ))}
-          {!leaveOnDay(leave, isoDate(cursor)).length && !events.filter((event) => event.date === isoDate(cursor)).length ? (
-            <p className="empty">Nothing scheduled for this day.</p>
+          {!leaveOnDay(leave, isoDate(cursor)).length &&
+          !events.filter((event) => event.date === isoDate(cursor)).length &&
+          !socialEvents.filter((post) => post.eventDate === isoDate(cursor)).length &&
+          !workMarks.filter((mark) => mark.date === isoDate(cursor)).length ? (
+            <p className="empty">
+              <BunnyCharm kind="boba" />
+              Nothing scheduled for this day.
+            </p>
           ) : null}
           {can('canCreateEvent') ? (
             <button className="btn" type="button" onClick={() => setEventEditor({ mode: 'add', date: isoDate(cursor) })}>
@@ -431,6 +727,17 @@ export function CalendarPage() {
             setEventEditor(null)
           }}
         />
+      ) : null}
+
+      {socialDetail ? (
+        <Modal title={postEventLabel(socialDetail, state.workspaceData.hobbyGroups)} onClose={() => setSocialDetailId(null)}>
+          <SocialCalendarDetail
+            post={socialDetail}
+            viewer={viewer ?? ''}
+            onRsvp={toggleSocialRsvp}
+            onClose={() => setSocialDetailId(null)}
+          />
+        </Modal>
       ) : null}
 
       {detail?.kind === 'event' ? (

@@ -12,6 +12,7 @@ const ICONS: Record<string, string> = {
   help: '?',
   overflow: '⋯',
   knowledge: '☰',
+  social: '♡',
   archive: '▤',
   settings: '⚙',
   more: '•••',
@@ -27,6 +28,7 @@ const MORE_TABS: { id: MainTabId; label: string }[] = [
   { id: 'help', label: 'Ask for Help' },
   { id: 'overflow', label: 'Overflow' },
   { id: 'knowledge', label: 'Knowledge' },
+  { id: 'social', label: 'Social' },
   { id: 'archive', label: 'Archive' },
   { id: 'settings', label: 'Settings' },
 ]
@@ -34,7 +36,11 @@ const MORE_TABS: { id: MainTabId; label: string }[] = [
 const MORE_TAB_IDS = new Set<MainTabId>(MORE_TABS.map((tab) => tab.id))
 
 export function MainTabs() {
-  const { state, setMainTab } = useApp()
+  const { state, persona, setMainTab } = useApp()
+  const workspace = persona?.workspace ?? 'team'
+  const docsCount = state.workspaceData.helpTickets.filter(
+    (ticket) => ticket.workspace === workspace && ticket.status === 'needs-docs',
+  ).length
   return (
     <nav className="main-tabs" aria-label="Main">
       {MAIN_TABS.map((tab) => (
@@ -45,6 +51,7 @@ export function MainTabs() {
           onClick={() => setMainTab(tab.id)}
         >
           {tab.label}
+          {tab.id === 'help' && docsCount ? <span className="nav-count">{docsCount}</span> : null}
         </button>
       ))}
     </nav>
@@ -52,9 +59,13 @@ export function MainTabs() {
 }
 
 export function BottomTabs() {
-  const { state, setMainTab } = useApp()
+  const { state, persona, setMainTab } = useApp()
   const [moreOpen, setMoreOpen] = useState(false)
   const moreActive = MORE_TAB_IDS.has(state.mainTab)
+  const workspace = persona?.workspace ?? 'team'
+  const docsCount = state.workspaceData.helpTickets.filter(
+    (ticket) => ticket.workspace === workspace && ticket.status === 'needs-docs',
+  ).length
 
   useEffect(() => {
     if (!moreOpen) return
@@ -123,7 +134,10 @@ export function BottomTabs() {
                   <span className="nav-ico" aria-hidden="true">
                     {ICONS[tab.id]}
                   </span>
-                  <span>{tab.label}</span>
+                  <span>
+                    {tab.label}
+                    {tab.id === 'help' && docsCount ? ` (${docsCount})` : ''}
+                  </span>
                 </button>
               ))}
             </div>
@@ -144,6 +158,9 @@ export function SubTabs({ tab }: { tab: MainTabId }) {
   )
   const liveIds = new Set(liveLists.map((entry) => entry.id))
   const base = subTabsFor(workspace)[tab] ?? []
+  const docsCount = state.workspaceData.helpTickets.filter(
+    (ticket) => ticket.workspace === workspace && ticket.status === 'needs-docs',
+  ).length
   const items =
     tab === 'checklists'
       ? [
@@ -151,7 +168,9 @@ export function SubTabs({ tab }: { tab: MainTabId }) {
           ...liveLists.filter((entry) => !BUILT_IN_LISTS.has(entry.id)).map((entry) => ({ id: entry.id, label: entry.name })),
           { id: 'new', label: '+ New Checklist' },
         ]
-      : base
+      : tab === 'help'
+        ? base.map((item) => (item.id === 'docs' && docsCount ? { ...item, label: `${item.label} (${docsCount})` } : item))
+        : base
   const current = state.subTabs[tab] ?? items[0]?.id
   useEffect(() => {
     stripRef.current?.scrollTo({ left: 0 })

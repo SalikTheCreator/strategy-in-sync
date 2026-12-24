@@ -1,4 +1,21 @@
-import { entryTypeFor, seedHelpTickets, seedKnowledgePages, seedOverflowTasks, seedPointLedgers, seedTasks, seedWorkspaceData } from '../data'
+import {
+  applySeedTaskDates,
+  entryTypeFor,
+  seedHelpTickets,
+  seedKnowledgeCategories,
+  seedKnowledgePages,
+  seedEomPeriods,
+  seedHobbyGroups,
+  seedNotifications,
+  seedOverflowTasks,
+  seedPointGifts,
+  seedPointLedgers,
+  seedShoutOuts,
+  seedSocialPosts,
+  seedTasks,
+  seedWorkspaceData,
+  SEED_TASK_DATES,
+} from '../data'
 import type {
   AccountSlice,
   ArchivedTask,
@@ -7,14 +24,21 @@ import type {
   ChecklistItem,
   CustomChecklist,
   KnowledgePage,
+  HelpTicket,
   LiveChecklist,
   LiveTask,
   MainTabId,
+  HobbyGroup,
+  OverflowTask,
   PersistedState,
+  SocialPost,
   ShiftSwap,
   SisEvent,
+  TaskNote,
   WorkspaceData,
 } from '../types'
+import { defaultNotificationPrefs, normalizeNotificationPrefs } from './notifications'
+import { migrateKnowledgeCategory, normalizeBlocks, blocksToBody } from './knowledge'
 
 const KEY = 'sis.v1'
 
@@ -26,6 +50,7 @@ export const DEFAULT_SUB_TABS: Record<string, string> = {
   help: 'open',
   overflow: 'open',
   knowledge: 'library',
+  social: 'leaderboard',
   archive: 'checklists',
   settings: 'storage',
 }
@@ -40,6 +65,7 @@ export function emptyAccount(mode: AccountSlice['mode'] = 'simple'): AccountSlic
     mainTab: 'checklists',
     subTabs: { ...DEFAULT_SUB_TABS },
     checklistDrafts: {},
+    notificationPrefs: defaultNotificationPrefs(),
   }
 }
 
@@ -50,6 +76,7 @@ export function emptyWorkspace(): WorkspaceData {
 export const DEFAULT_STATE: PersistedState = {
   theme: 'light',
   accent: 'forest',
+  design: 'classic',
   storageMode: 'device',
   sessionTimeout: '7d',
   mode: 'simple',
@@ -95,25 +122,105 @@ function normalizeChecklistItem(item: ChecklistItem): ChecklistItem {
   }
 }
 
+const LEGACY_CLUBS: Record<string, string> = {
+  'hg-1': 'hg-gaming',
+  'hg-2': 'hg-cooking',
+  'hg-3': 'hg-sports',
+  'hg-4': 'hg-movies-shows',
+  'hg-5': 'hg-general',
+  'fhg-1': 'fhg-gaming',
+  'fhg-2': 'fhg-cooking',
+  'fhg-3': 'fhg-sports',
+  'fhg-4': 'fhg-movies-shows',
+  'fhg-5': 'fhg-general',
+}
+
+function normalizeHobbyGroups(groups: HobbyGroup[] | undefined): HobbyGroup[] {
+  const seeds = seedHobbyGroups()
+  if (!groups?.length) return seeds
+  const migrated = groups
+    .filter((group) => !LEGACY_CLUBS[group.id])
+    .map((group) => ({ ...group, name: group.name.trim() || 'Club' }))
+  const next = [...migrated]
+  for (const seed of seeds) {
+    if (!next.some((group) => group.id === seed.id || (group.workspace === seed.workspace && group.name === seed.name))) {
+      next.push(seed)
+    }
+  }
+  return next
+}
+
+function normalizeSocialPosts(posts: SocialPost[] | undefined): SocialPost[] {
+  const seeds = seedSocialPosts()
+  const source = posts?.length ? posts : seeds
+  const normalized: SocialPost[] = source.map((post) => {
+    const seed = seeds.find((entry) => entry.id === post.id)
+    return {
+      ...post,
+      groupId: LEGACY_CLUBS[post.groupId] ?? post.groupId,
+      photoUrl: post.photoUrl,
+      eventTitle: post.eventTitle ?? seed?.eventTitle ?? (post.eventDate ? post.title : undefined),
+      eventDate: post.eventDate ?? seed?.eventDate,
+      eventStart: post.eventStart ?? seed?.eventStart,
+      eventEnd: post.eventEnd ?? seed?.eventEnd,
+      location: post.location ?? seed?.location,
+      going: post.going ?? seed?.going ?? [],
+      interested: post.interested ?? seed?.interested ?? [],
+      likes: post.likes ?? [],
+      comments: post.comments ?? [],
+    }
+  })
+  for (const seed of seeds) {
+    if (!normalized.some((post) => post.id === seed.id)) normalized.push(seed)
+  }
+  return normalized
+}
+
+function stripTitleHeading(blocks: KnowledgePage['blocks'], title: string) {
+  const list = blocks ?? []
+  if (list[0]?.type === 'h1' && list[0].text.trim() === title.trim()) return list.slice(1)
+  return list
+}
+
 function normalizeKnowledge(page: KnowledgePage): KnowledgePage {
+  const seed = seedKnowledgePages().find((entry) => entry.id === page.id)
+  const source = !page.blocks?.length && seed ? { ...seed, reviewedVersion: page.reviewedVersion ?? seed.reviewedVersion } : page
+  const blocks = stripTitleHeading(normalizeBlocks(source), source.title)
+  const category = migrateKnowledgeCategory(source.category, source.workspace ?? 'team')
   return {
-    ...page,
-    versions: page.versions?.length
-      ? page.versions
+    ...source,
+    category,
+    keywords: source.keywords ?? seed?.keywords ?? [],
+    blocks,
+    body: blocksToBody(blocks) || source.body,
+    versions: (source.versions?.length
+      ? source.versions
       : [
           {
-            version: page.version ?? 1,
-            title: page.title,
-            summary: page.summary,
-            body: page.body,
-            category: page.category,
-            author: page.author,
-            at: page.updatedAt ?? Date.now(),
+            version: source.version ?? 1,
+            title: source.title,
+            summary: source.summary,
+            body: source.body,
+            category,
+            keywords: source.keywords ?? [],
+            blocks,
+            author: source.author,
+            at: source.updatedAt ?? Date.now(),
             note: 'Created page',
           },
-        ],
-    version: page.version ?? 1,
-    reviewedVersion: page.reviewedVersion ?? page.version ?? 1,
+        ]
+    ).map((version) => {
+      const versionBlocks = stripTitleHeading(version.blocks?.length ? version.blocks : blocks, version.title || source.title)
+      return {
+        ...version,
+        category: migrateKnowledgeCategory(version.category, source.workspace ?? 'team'),
+        keywords: version.keywords ?? source.keywords ?? [],
+        blocks: versionBlocks,
+        body: blocksToBody(versionBlocks) || version.body,
+      }
+    }),
+    version: source.version ?? 1,
+    reviewedVersion: source.reviewedVersion ?? source.version ?? 1,
   }
 }
 
@@ -131,10 +238,64 @@ function normalizeDrafts(drafts: Record<string, ChecklistDraftState> | undefined
   )
 }
 
+function normalizeNotes(notes: TaskNote[] | undefined): TaskNote[] {
+  return (notes ?? []).map((note) => ({
+    ...note,
+    mentions: note.mentions ?? [],
+  }))
+}
+
+function migrateTaskDates(task: LiveTask): LiveTask {
+  if (task.startDate !== undefined || task.ongoing !== undefined || task.updateDueDate !== undefined) {
+    return { ...task, notes: normalizeNotes(task.notes) }
+  }
+  if (!SEED_TASK_DATES[task.id]) return { ...task, notes: normalizeNotes(task.notes) }
+  return applySeedTaskDates({ ...task, notes: task.notes?.length ? task.notes : [] })
+}
+
+function migrateOverflowDates(task: OverflowTask): OverflowTask {
+  const seed = seedOverflowTasks().find((entry) => entry.id === task.id)
+  const dated =
+    task.startDate !== undefined || task.ongoing !== undefined || task.updateDueDate !== undefined || !seed
+      ? task
+      : {
+          ...task,
+          startDate: seed.startDate,
+          dueDate: seed.dueDate,
+          ongoing: seed.ongoing,
+          updateDueDate: seed.updateDueDate,
+          updateDueTime: seed.updateDueTime,
+        }
+  return { ...dated, history: dated.history ?? [], notes: normalizeNotes(dated.notes) }
+}
+
+function migrateHelpDates(ticket: HelpTicket): HelpTicket {
+  const seed = seedHelpTickets().find((entry) => entry.id === ticket.id)
+  const dated =
+    ticket.startDate !== undefined || ticket.ongoing !== undefined || ticket.updateDueDate !== undefined || !seed
+      ? ticket
+      : {
+          ...ticket,
+          startDate: seed.startDate,
+          dueDate: seed.dueDate,
+          ongoing: seed.ongoing,
+          updateDueDate: seed.updateDueDate,
+          updateDueTime: seed.updateDueTime,
+        }
+  return {
+    ...dated,
+    bounty: dated.bounty ?? seed?.bounty ?? 0,
+    history: dated.history ?? [],
+    replies: dated.replies ?? [],
+    notes: normalizeNotes(dated.notes),
+    knowledgeIds: dated.knowledgeIds ?? seed?.knowledgeIds ?? [],
+  }
+}
+
 function normalizeTask(task: Partial<LiveTask> & { id: string; title: string; owner?: string; note?: string }): LiveTask {
   const assignees = task.assignees?.length ? task.assignees : task.owner ? [task.owner] : ['Unassigned']
   const status = task.status === 'blocked' || task.status === 'done' ? task.status : 'active'
-  return {
+  return migrateTaskDates({
     id: task.id,
     title: task.title,
     description: task.description ?? task.note ?? '',
@@ -146,6 +307,10 @@ function normalizeTask(task: Partial<LiveTask> & { id: string; title: string; ow
     reportingManager: task.reportingManager ?? 'Elena Torres',
     team: task.team ?? 'company',
     dueDate: task.dueDate ?? '2026-12-23',
+    startDate: task.startDate,
+    ongoing: task.ongoing,
+    updateDueDate: task.updateDueDate,
+    updateDueTime: task.updateDueTime,
     notes: task.notes ?? [],
     history: task.history?.length
       ? task.history
@@ -161,8 +326,11 @@ function normalizeTask(task: Partial<LiveTask> & { id: string; title: string; ow
     createdAt: task.createdAt ?? Date.now(),
     updatedAt: task.updatedAt ?? Date.now(),
     createdBy: task.createdBy ?? assignees[0] ?? 'Northstar Ops',
+    knowledgeIds: task.knowledgeIds ?? seedTasks().find((entry) => entry.id === task.id)?.knowledgeIds ?? [],
+    delegatedBy: task.delegatedBy,
+    delegatedNames: task.delegatedNames,
     workspace: task.workspace ?? 'team',
-  }
+  })
 }
 
 function normalizeArchivedTask(task: ArchivedTask): ArchivedTask {
@@ -199,6 +367,7 @@ function migrateMainTab(tab: string | undefined): MainTabId {
     tab === 'help' ||
     tab === 'overflow' ||
     tab === 'knowledge' ||
+    tab === 'social' ||
     tab === 'archive' ||
     tab === 'settings'
   ) {
@@ -216,7 +385,16 @@ function normalizeEvent(event: SisEvent): SisEvent {
 }
 
 function normalizePreset(value: string | undefined): CalendarPreset {
-  if (value === 'big' || value === 'pto' || value === 'holidays' || value === 'private' || value === 'all') return value
+  if (
+    value === 'big' ||
+    value === 'pto' ||
+    value === 'holidays' ||
+    value === 'private' ||
+    value === 'all' ||
+    value === 'deadlines'
+  ) {
+    return value
+  }
   return 'all'
 }
 
@@ -236,6 +414,7 @@ function normalizeAccount(slice: Partial<AccountSlice> | undefined, mode: Accoun
     extraItems: slice.extraItems ?? {},
     ptoDecisions: slice.ptoDecisions ?? {},
     checklistDrafts: normalizeDrafts(slice.checklistDrafts),
+    notificationPrefs: normalizeNotificationPrefs(slice.notificationPrefs),
   }
 }
 
@@ -275,11 +454,35 @@ function normalizeWorkspace(
     tasks: (raw?.tasks ?? seedTasks()).map(normalizeTask),
     calendarDefaultPreset: normalizePreset(raw?.calendarDefaultPreset),
     archivedChecklistItems: raw?.archivedChecklistItems ?? [],
-    knowledgePages: (raw?.knowledgePages ?? seedKnowledgePages()).map(normalizeKnowledge),
-    overflowTasks: (raw?.overflowTasks ?? seedOverflowTasks()).map((task) => ({ ...task, history: task.history ?? [] })),
-    helpTickets: (raw?.helpTickets ?? seedHelpTickets()).map((ticket) => ({ ...ticket, history: ticket.history ?? [], replies: ticket.replies ?? [] })),
+    archivedKnowledgePages: (raw?.archivedKnowledgePages ?? []).map((page) => ({
+      ...normalizeKnowledge(page),
+      archivedAt: page.archivedAt ?? Date.now(),
+      archivedBy: page.archivedBy ?? page.updatedBy ?? page.author,
+    })),
+    purgedKnowledgeIds: raw?.purgedKnowledgeIds ?? [],
+    knowledgePages: (() => {
+      const archivedIds = new Set((raw?.archivedKnowledgePages ?? []).map((page) => page.id))
+      const purgedIds = new Set(raw?.purgedKnowledgeIds ?? [])
+      const pages = (raw?.knowledgePages ?? seedKnowledgePages())
+        .map(normalizeKnowledge)
+        .filter((page) => !archivedIds.has(page.id) && !purgedIds.has(page.id))
+      const known = new Set([...pages.map((page) => page.id), ...archivedIds, ...purgedIds])
+      for (const seed of seedKnowledgePages()) {
+        if (!known.has(seed.id)) pages.push(normalizeKnowledge(seed))
+      }
+      return pages
+    })(),
+    knowledgeCategories: raw?.knowledgeCategories ?? seedKnowledgeCategories(),
+    overflowTasks: (raw?.overflowTasks ?? seedOverflowTasks()).map(migrateOverflowDates),
+    helpTickets: (raw?.helpTickets ?? seedHelpTickets()).map(migrateHelpDates),
     pointLedgers: raw?.pointLedgers ?? seedPointLedgers(),
-    pointGifts: raw?.pointGifts ?? [],
+    pointGifts: raw?.pointGifts ?? seedPointGifts(),
+    notifications: (raw?.notifications ?? seedNotifications()).map((entry) => ({ ...entry, read: Boolean(entry.read) })),
+    hobbyGroups: normalizeHobbyGroups(raw?.hobbyGroups),
+    socialPosts: normalizeSocialPosts(raw?.socialPosts),
+    shoutOuts: raw?.shoutOuts ?? seedShoutOuts(),
+    eomPeriods: raw?.eomPeriods ?? seedEomPeriods(),
+    eomVotes: raw?.eomVotes ?? [],
   }
 
   if (!raw?.tasks) {
@@ -363,10 +566,13 @@ export function loadState(): PersistedState {
       parsed.accent === 'slate' || parsed.accent === 'charcoal' || parsed.accent === 'forest'
         ? parsed.accent
         : 'forest'
+    const design =
+      parsed.design === 'compact' || parsed.design === 'studio' || parsed.design === 'bunny' ? parsed.design : 'classic'
     return {
       ...DEFAULT_STATE,
       ...parsed,
       accent,
+      design,
       demoAllAccess: parsed.demoAllAccess !== false,
       accounts: normalizedAccounts,
       mainTab: migrateMainTab(parsed.mainTab),

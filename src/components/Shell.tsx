@@ -7,6 +7,7 @@ import { SchedulePage } from '../pages/SchedulePage'
 import { HelpPage } from '../pages/HelpPage'
 import { KnowledgePage } from '../pages/KnowledgePage'
 import { OverflowPage } from '../pages/OverflowPage'
+import { SocialPage } from '../pages/SocialPage'
 import { useApp } from '../state/context'
 import { Header } from './Header'
 import { BottomTabs, MainTabs, SubTabs } from './Nav'
@@ -28,6 +29,7 @@ export function Shell() {
         {tab === 'help' ? <HelpPage /> : null}
         {tab === 'overflow' ? <OverflowPage /> : null}
         {tab === 'knowledge' ? <KnowledgePage /> : null}
+        {tab === 'social' ? <SocialPage /> : null}
         {tab === 'archive' ? <ArchivePage /> : null}
         {tab === 'settings' ? <SettingsPage /> : null}
       </div>
