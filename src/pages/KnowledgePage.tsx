@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
+import { ImagePreviewCard } from '../components/ImagePreviewCard'
 import { Modal } from '../components/Modal'
 import {
   blockPlainText,
@@ -664,7 +665,23 @@ export function KnowledgePage() {
                         if (file) void placeScreenshotFile(file, block.id)
                       }}
                     >
-                      {block.src ? <img src={block.src} alt={block.caption || 'Knowledge screenshot'} /> : null}
+                      {block.src ? (
+                        <ImagePreviewCard
+                          src={block.src}
+                          alt={block.caption || 'Knowledge screenshot'}
+                          removeLabel="✕ Remove image"
+                          replaceLabel="Replace image"
+                          onReplace={() => {
+                            const input = document.getElementById(`img-file-${block.id}`)
+                            if (input instanceof HTMLInputElement) input.click()
+                          }}
+                          onRemove={() => {
+                            updateBlock(block.id, { src: '' })
+                            const input = document.getElementById(`img-file-${block.id}`)
+                            if (input instanceof HTMLInputElement) input.value = ''
+                          }}
+                        />
+                      ) : null}
                       <div className="field">
                         <label htmlFor={`img-file-${block.id}`}>Upload screenshot</label>
                         <input

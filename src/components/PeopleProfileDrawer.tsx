@@ -12,24 +12,29 @@ import {
   weekDates,
   workOccurrencesFor,
 } from '../lib/recurrence'
+import { useWorkspaceRoster } from '../lib/roster'
 import { formatClock, isoDate } from '../lib/time'
 import { useApp } from '../state/context'
 import type { PeopleProfile, TeamId } from '../types'
+import { PresenceDot } from './PresenceDot'
 
 export function PeopleProfileDrawer() {
-  const { state, persona, now, profileName, closeProfile, savePeopleProfile } = useApp()
+  const { state, persona, now, profileName, closeProfile, savePeopleProfile, openDirectMessage } = useApp()
+  const roster = useWorkspaceRoster()
   const viewer = persona?.name ?? state.session?.displayName ?? ''
   const [editing, setEditing] = useState(false)
   if (!profileName) return null
 
+  const rosterPerson = roster.find((entry) => entry.name === profileName)
+  const stored = profileFor(state.workspaceData.peopleProfiles ?? [], profileName)
   const profile =
-    profileFor(state.workspaceData.peopleProfiles ?? [], profileName) ??
+    stored ??
     ({
       id: profileName,
       name: profileName,
-      role: 'employee',
-      team: 'company',
-      timeZone: 'America/Indiana/Indianapolis',
+      role: rosterPerson?.role ?? 'employee',
+      team: rosterPerson?.team ?? 'company',
+      timeZone: rosterPerson?.timeZone ?? 'America/Indiana/Indianapolis',
       bio: '',
       updatedAt: 0,
     } satisfies PeopleProfile)
@@ -56,7 +61,10 @@ export function PeopleProfileDrawer() {
       <aside className="profile-drawer" role="dialog" aria-label={`${profile.name} profile`}>
         <div className="row-between">
           <div>
-            <h3>{profile.name}</h3>
+            <h3 className="people-name">
+              <PresenceDot name={profile.name} showLabel />
+              {profile.name}
+            </h3>
             <p className="muted">
               <span className="pill">{ROLE_LABELS[profile.role]}</span> · {teamLabel(profile.team, state.teamLabels)}
             </p>
@@ -71,11 +79,17 @@ export function PeopleProfileDrawer() {
         <p className="muted">{timeZoneLabel(profile.timeZone)}</p>
         {profile.bio ? <p style={{ marginTop: 8 }}>{profile.bio}</p> : null}
 
-        {mine ? (
-          <button className="btn secondary compact" type="button" style={{ marginTop: 10 }} onClick={() => setEditing((value) => !value)}>
-            {editing ? 'Close editor' : 'Edit my profile'}
-          </button>
-        ) : null}
+        <div className="pill-row" style={{ marginTop: 10 }}>
+          {mine ? (
+            <button className="btn secondary compact" type="button" onClick={() => setEditing((value) => !value)}>
+              {editing ? 'Close editor' : 'Edit my profile'}
+            </button>
+          ) : (
+            <button className="btn compact" type="button" onClick={() => openDirectMessage(profile.name)}>
+              Message
+            </button>
+          )}
+        </div>
 
         {editing && mine ? (
           <ProfileEditor

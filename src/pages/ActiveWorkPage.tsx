@@ -10,12 +10,11 @@ import {
   CHECKLIST_CATEGORIES,
   FAMILY_CHECKLIST_CATEGORIES,
   PRIORITIES,
-  REPORTING_MANAGERS,
   TEAMS,
-  TEAMMATES,
   teamLabel,
 } from '../data'
 import { isDemoOverride } from '../lib/permissions'
+import { useWorkspaceRoster } from '../lib/roster'
 import { formatStamp, isoDate } from '../lib/time'
 import { dateDraftFrom, notesOf } from '../lib/workDates'
 import { useApp } from '../state/context'
@@ -36,7 +35,7 @@ function initials(name: string) {
     .toUpperCase()
 }
 
-function emptyDraft(family: boolean, viewer: string, team: TeamId, today: string): TaskDraft {
+function emptyDraft(family: boolean, viewer: string, team: TeamId, today: string, manager = viewer): TaskDraft {
   return {
     title: '',
     description: '',
@@ -44,7 +43,7 @@ function emptyDraft(family: boolean, viewer: string, team: TeamId, today: string
     category: family ? 'Home' : 'Admin',
     status: 'active',
     assignees: viewer ? [viewer] : [],
-    reportingManager: family ? 'Alex Rivera' : 'Elena Torres',
+    reportingManager: manager || viewer,
     team,
     dueDate: today,
     startDate: today,
@@ -76,6 +75,7 @@ function TaskForm({
   draft,
   setDraft,
   people,
+  managers,
   pages,
   onSubmit,
   onClose,
@@ -85,6 +85,7 @@ function TaskForm({
   draft: TaskDraft
   setDraft: (next: TaskDraft | ((current: TaskDraft) => TaskDraft)) => void
   people: string[]
+  managers: string[]
   pages: KnowledgePage[]
   onSubmit: () => void
   onClose: () => void
@@ -202,7 +203,7 @@ function TaskForm({
             value={draft.reportingManager}
             onChange={(event) => setDraft((current) => ({ ...current, reportingManager: event.target.value }))}
           >
-            {(family ? ['Alex Rivera'] : [...REPORTING_MANAGERS]).map((name) => (
+            {managers.map((name) => (
               <option key={name} value={name}>
                 {name}
               </option>
@@ -274,7 +275,12 @@ export function ActiveWorkPage() {
   const viewer = persona?.name ?? state.session?.displayName ?? ''
   const sub = state.subTabs['active-work'] ?? 'all'
   const today = isoDate(new Date(now))
-  const people = family ? ['Alex Rivera', 'Household'] : TEAMMATES.filter((name) => name !== 'Alex Rivera')
+  const roster = useWorkspaceRoster()
+  const people = roster.map((person) => person.name)
+  const managers = family
+    ? people
+    : roster.filter((person) => person.role === 'manager' || person.role === 'admin' || person.role === 'super_user').map((person) => person.name)
+  const managerChoices = managers.length ? managers : people
   const pages = state.workspaceData.knowledgePages.filter((page) => page.workspace === workspace)
 
   const [assignedToMe, setAssignedToMe] = useState(state.mode === 'simple')
@@ -287,7 +293,7 @@ export function ActiveWorkPage() {
   const [teamFilter, setTeamFilter] = useState('all')
   const [sortBy, setSortBy] = useState<'priority' | 'due' | 'manager' | 'updated'>('priority')
   const [editor, setEditor] = useState<{ mode: 'add' | 'edit'; task?: LiveTask } | null>(null)
-  const [draft, setDraft] = useState<TaskDraft>(emptyDraft(family, viewer, persona?.teams[0] ?? 'company', today))
+  const [draft, setDraft] = useState<TaskDraft>(emptyDraft(family, viewer, persona?.teams[0] ?? 'company', today, managerChoices[0] ?? viewer))
   const [detailId, setDetailId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const [dateId, setDateId] = useState<string | null>(null)
@@ -360,7 +366,7 @@ export function ActiveWorkPage() {
     })
 
   function openEditor(mode: 'add' | 'edit', task?: LiveTask) {
-    setDraft(task ? draftFromTask(task) : emptyDraft(family, viewer, persona?.teams[0] ?? 'company', today))
+    setDraft(task ? draftFromTask(task) : emptyDraft(family, viewer, persona?.teams[0] ?? 'company', today, managerChoices[0] ?? viewer))
     setEditor({ mode, task })
   }
 
@@ -437,7 +443,7 @@ export function ActiveWorkPage() {
         </select>
         <select value={managerFilter} onChange={(event) => setManagerFilter(event.target.value)} aria-label="Filter by reporting manager">
           <option value="all">All managers</option>
-          {(family ? ['Alex Rivera'] : [...REPORTING_MANAGERS]).map((name) => (
+          {managerChoices.map((name) => (
             <option key={name} value={name}>
               {name}
             </option>
@@ -580,6 +586,7 @@ export function ActiveWorkPage() {
             draft={draft}
             setDraft={setDraft}
             people={people}
+            managers={managerChoices}
             pages={pages}
             submitLabel={editor.mode === 'edit' ? 'Save task' : 'Create task'}
             onClose={() => setEditor(null)}

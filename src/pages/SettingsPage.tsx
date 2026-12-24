@@ -8,6 +8,13 @@ import { ACCENT_PRESETS, SESSION_TIMEOUTS } from '../data'
 import { STARTUP_TAB_OPTIONS } from '../lib/startupTab'
 import { isLiveSyncMode } from '../lib/permissions'
 import {
+  IMAGE_SIZE_PRESETS,
+  MESSAGE_AUTO_DELETE_OPTIONS,
+  normalizeImageSizePreset,
+  normalizeMessageAutoDelete,
+  workspaceStorageSummary,
+} from '../lib/storageGuard'
+import {
   NOTIFICATION_CATEGORIES,
   playNotificationChime,
   requestPushPermission,
@@ -15,7 +22,7 @@ import {
 } from '../lib/notifications'
 import { PERMISSIONS, ROLE_PERMISSIONS } from '../lib/permissions'
 import { useApp } from '../state/context'
-import type { Permission } from '../types'
+import type { ImageSizePreset, MessageAutoDelete, Permission } from '../types'
 
 const PERMISSION_LABELS: Record<Permission, string> = {
   canCreateEvent: 'Create events',
@@ -61,10 +68,16 @@ export function SettingsPage() {
     canClearWorkspace,
     updateDisplayName,
     signOut,
+    setImageSizePreset,
+    setDefaultMessageAutoDelete,
   } = useApp()
   const sub = state.subTabs.settings ?? 'storage'
   const sessionLocked = !can('canEditSessionPolicy')
   const live = isLiveSyncMode(state.storageMode)
+  const canEditStorageLimits = role === 'admin' || role === 'super_user' || role === 'personal' || (!live && state.demoAllAccess)
+  const storageSummary = workspaceStorageSummary(state.workspaceData)
+  const imagePreset = normalizeImageSizePreset(state.workspaceData.imageSizePreset)
+  const defaultAutoDelete = normalizeMessageAutoDelete(state.workspaceData.defaultMessageAutoDelete)
   const [pushStatus, setPushStatus] = useState(
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   )
@@ -93,6 +106,47 @@ export function SettingsPage() {
       {sub === 'storage' ? (
         <div className="settings-grid">
           <ConnectPanel variant="settings" />
+          <div className="item-card storage-limits-card">
+            <h3>Storage & Image Limits</h3>
+            <p className="storage-size-readout">{storageSummary.label}</p>
+            <p className="muted">
+              This readout uses the current workspace size so free-tier storage stays easy to watch.
+            </p>
+            <div className="field">
+              <label htmlFor="max-image-size">Max Image Size</label>
+              <select
+                id="max-image-size"
+                value={imagePreset}
+                disabled={!canEditStorageLimits}
+                onChange={(event) => setImageSizePreset(event.target.value as ImageSizePreset)}
+              >
+                {(Object.keys(IMAGE_SIZE_PRESETS) as ImageSizePreset[]).map((preset) => (
+                  <option key={preset} value={preset}>
+                    {IMAGE_SIZE_PRESETS[preset].label}
+                    {preset === 'standard' ? ' (Default)' : ''}
+                  </option>
+                ))}
+              </select>
+              <p className="muted">{IMAGE_SIZE_PRESETS[imagePreset].hint}</p>
+            </div>
+            <div className="field">
+              <label htmlFor="default-message-auto-delete">Default Message Auto-Delete</label>
+              <select
+                id="default-message-auto-delete"
+                value={defaultAutoDelete}
+                disabled={!canEditStorageLimits}
+                onChange={(event) => setDefaultMessageAutoDelete(event.target.value as MessageAutoDelete)}
+              >
+                {MESSAGE_AUTO_DELETE_OPTIONS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <p className="muted">New conversations use this timer unless the thread picks its own Auto-Delete setting.</p>
+            </div>
+            {!canEditStorageLimits ? <p className="muted">Only an Admin, Super User, or Demo All-Access can change these limits.</p> : null}
+          </div>
           {canClearWorkspace ? (
             <div className="item-card danger-zone">
               <h3>Start Fresh (Clear Workspace Data)</h3>

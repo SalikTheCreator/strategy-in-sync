@@ -7,9 +7,10 @@ import { KnowledgeChips } from '../components/KnowledgeChips'
 import { Modal } from '../components/Modal'
 import { NotePreview, NotesPanel } from '../components/NotesPanel'
 import { WorkDatePills } from '../components/WorkDates'
-import { CHECKLIST_CATEGORIES, FAMILY_CHECKLIST_CATEGORIES, PRIORITIES, TEAMMATES } from '../data'
+import { CHECKLIST_CATEGORIES, FAMILY_CHECKLIST_CATEGORIES, PRIORITIES } from '../data'
 import { giftRemaining, weekKey } from '../lib/checklistSync'
 import { isDemoOverride } from '../lib/permissions'
+import { useWorkspacePeople } from '../lib/roster'
 import { formatStamp, isoDate } from '../lib/time'
 import { dateDraftFrom, emptyDateDraft, notesOf } from '../lib/workDates'
 import { useApp } from '../state/context'
@@ -54,7 +55,7 @@ export function HelpPage() {
   const sub = state.subTabs.help ?? 'open'
   const categories = family ? FAMILY_CHECKLIST_CATEGORIES : CHECKLIST_CATEGORIES
   const viewer = persona?.name ?? state.session?.displayName ?? ''
-  const people = (family ? ['Alex Rivera', 'Household'] : TEAMMATES.filter((name) => name !== 'Alex Rivera')).filter((name) => name !== viewer)
+  const people = useWorkspacePeople().filter((name) => name !== viewer)
   const delegateOverride = isDemoOverride(role, 'canDelegateWork', state.demoAllAccess)
   const pages = state.workspaceData.knowledgePages.filter((page) => page.workspace === workspace)
   const remaining = giftRemaining(

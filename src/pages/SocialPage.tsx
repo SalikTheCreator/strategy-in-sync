@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
 import { Modal } from '../components/Modal'
-import { TEAMMATES } from '../data'
 import { PersonName } from '../components/PersonName'
+import { ImagePreviewCard } from '../components/ImagePreviewCard'
+import { MessagesPanel } from '../components/MessagesPanel'
+import { PeopleDirectory } from '../components/PeopleDirectory'
 import { GIFT_ALLOWANCE, giftRemaining, weekKey } from '../lib/checklistSync'
 import { compressedImageFromFile, imageFilesFromTransfer } from '../lib/imagePaste'
 import { isSocialEvent, postEventLabel, rsvpOf, rsvpSummary } from '../lib/social'
+import { useWorkspacePeople } from '../lib/roster'
 import { formatClock, formatStamp } from '../lib/time'
 import { useApp } from '../state/context'
 import type { HobbyGroup, ShoutOutDraft, SocialPost, SocialPostDraft } from '../types'
@@ -86,11 +89,10 @@ export function SocialPage() {
     closeEomVoting,
     startNextEomPeriod,
   } = useApp()
-  const family = persona?.workspace === 'family'
   const workspace = persona?.workspace ?? 'team'
   const viewer = persona?.name ?? state.session?.displayName ?? ''
-  const sub = state.subTabs.social ?? 'leaderboard'
-  const people = family ? ['Alex Rivera', 'Household'] : TEAMMATES.filter((name) => name !== 'Alex Rivera')
+  const sub = state.subTabs.social ?? 'messages'
+  const people = useWorkspacePeople()
   const others = people.filter((name) => name !== viewer)
   const currentWeek = weekKey(now)
   const ledger = state.workspaceData.pointLedgers.find((entry) => entry.name === viewer)
@@ -145,6 +147,14 @@ export function SocialPage() {
   const [voteNominee, setVoteNominee] = useState(myVote?.nominee ?? others[0] ?? '')
   const [voteReason, setVoteReason] = useState(myVote?.reason ?? '')
 
+  const othersKey = others.join('|')
+  useEffect(() => {
+    const names = othersKey ? othersKey.split('|') : []
+    if (!names.includes(giftTo)) setGiftTo(names[0] ?? '')
+    if (!names.includes(shoutDraft.to)) setShoutDraft((current) => ({ ...current, to: names[0] ?? '' }))
+    if (!names.includes(voteNominee)) setVoteNominee(names[0] ?? '')
+  }, [giftTo, othersKey, shoutDraft.to, voteNominee])
+
   const visiblePosts = posts.filter((post) => groupFilter === 'all' || post.groupId === groupFilter)
 
   async function attachPostPhotoFile(file: File) {
@@ -180,6 +190,8 @@ export function SocialPage() {
 
   return (
     <section className="panel">
+      {sub === 'messages' ? <MessagesPanel /> : null}
+      {sub === 'people' ? <PeopleDirectory /> : null}
       {sub === 'leaderboard' ? (
         <>
           <div className="panel-head">
@@ -233,6 +245,7 @@ export function SocialPage() {
               <div className="field">
                 <label htmlFor="gift-to">Gift to</label>
                 <select id="gift-to" value={giftTo} onChange={(event) => setGiftTo(event.target.value)}>
+                  {!others.length ? <option value="">No other teammates yet</option> : null}
                   {others.map((name) => (
                     <option key={name} value={name}>
                       {name}
@@ -261,7 +274,7 @@ export function SocialPage() {
                 placeholder="Thanks for the handoff"
               />
             </div>
-            <button className="btn" type="submit" disabled={remaining <= 0}>
+            <button className="btn" type="submit" disabled={remaining <= 0 || !giftTo}>
               Send gift
             </button>
           </form>
@@ -602,20 +615,16 @@ export function SocialPage() {
             </div>
             {photoError ? <p className="quiet-notice">{photoError}</p> : null}
             {postDraft.photoUrl ? (
-              <div className="social-photo-preview">
-                <img className="social-photo" src={postDraft.photoUrl} alt="Selected update" />
-                <button
-                  className="btn secondary compact"
-                  type="button"
-                  onClick={() => {
-                    setPostDraft((current) => ({ ...current, photoUrl: '' }))
-                    const input = document.getElementById('post-photo')
-                    if (input instanceof HTMLInputElement) input.value = ''
-                  }}
-                >
-                  Remove photo
-                </button>
-              </div>
+              <ImagePreviewCard
+                src={postDraft.photoUrl}
+                alt="Selected update"
+                removeLabel="✕ Remove photo"
+                onRemove={() => {
+                  setPostDraft((current) => ({ ...current, photoUrl: '' }))
+                  const input = document.getElementById('post-photo')
+                  if (input instanceof HTMLInputElement) input.value = ''
+                }}
+              />
             ) : null}
             <label className="choice-row">
               <input

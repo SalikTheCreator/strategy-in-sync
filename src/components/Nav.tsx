@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { MAIN_TABS, subTabsFor } from '../data'
+import { unreadCountFor } from '../lib/messages'
+import { useWorkspacePeople } from '../lib/roster'
 import { checklistVisibleTo } from '../lib/visibility'
 import { useApp } from '../state/context'
 import type { MainTabId } from '../types'
@@ -163,6 +165,15 @@ export function SubTabs({ tab }: { tab: MainTabId }) {
   const stripRef = useRef<HTMLDivElement>(null)
   const workspace = persona?.workspace ?? 'team'
   const viewer = persona?.name ?? state.session?.displayName
+  const roster = useWorkspacePeople()
+  const unreadMessages = unreadCountFor(
+    state.workspaceData.chatChannels ?? [],
+    state.workspaceData.chatMessages ?? [],
+    state.workspaceData.chatReads ?? [],
+    viewer ?? '',
+    workspace,
+    roster,
+  )
   const liveLists = state.workspaceData.checklists.filter(
     (entry) => entry.workspace === workspace && checklistVisibleTo(entry, viewer),
   )
@@ -197,6 +208,7 @@ export function SubTabs({ tab }: { tab: MainTabId }) {
           onClick={() => setSubTab(tab, item.id)}
         >
           {item.label}
+          {tab === 'social' && item.id === 'messages' && unreadMessages ? <span className="nav-count">{unreadMessages}</span> : null}
         </button>
       ))}
     </div>

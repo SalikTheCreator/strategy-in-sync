@@ -43,6 +43,8 @@ import type {
   WorkspaceData,
   RecurringPatternDraft,
   PeopleProfile,
+  ImageSizePreset,
+  MessageAutoDelete,
 } from '../types'
 
 export type AppContextValue = {
@@ -208,6 +210,20 @@ export type AppContextValue = {
   profileName: string | null
   openProfile: (name: string) => void
   closeProfile: () => void
+  messageFocus: string | null
+  openDirectMessage: (name: string) => void
+  clearMessageFocus: () => void
+  sendChatMessage: (channelId: string, body: string, photoUrl?: string) => void
+  editChatMessage: (messageId: string, body: string, photoUrl?: string) => void
+  deleteChatMessage: (messageId: string) => void
+  createGroupChannel: (name: string, memberNames: string[]) => string
+  markChannelRead: (channelId: string) => void
+  dismissDeletionNotice: (channelId: string) => void
+  toggleSaveChatMessage: (messageId: string) => void
+  setChannelAutoDelete: (channelId: string, autoDelete: MessageAutoDelete) => void
+  setImageSizePreset: (preset: ImageSizePreset) => void
+  setDefaultMessageAutoDelete: (autoDelete: MessageAutoDelete) => void
+  pruneExpiredChatMessages: () => void
   savePeopleProfile: (profile: PeopleProfile) => void
   saveRecurringPattern: (draft: RecurringPatternDraft, id?: string) => string
   archiveRecurringPattern: (id: string) => void

@@ -1,6 +1,16 @@
-const MAX_WIDTH = 1400
-const QUALITY = 0.82
-const MAX_DATA_URL = 350_000
+import { IMAGE_SIZE_PRESETS, dataUrlBytes, normalizeImageSizePreset } from './storageGuard'
+import type { ImageSizePreset } from '../types'
+
+let activePreset: ImageSizePreset = 'standard'
+let compressNotice: ((message: string) => void) | null = null
+
+export function setActiveImageSizePreset(preset: ImageSizePreset) {
+  activePreset = normalizeImageSizePreset(preset)
+}
+
+export function setImageCompressNotice(handler: ((message: string) => void) | null) {
+  compressNotice = handler
+}
 
 export function imageFilesFromTransfer(data: DataTransfer | null | undefined): File[] {
   if (!data) return []
@@ -41,7 +51,15 @@ function encode(canvas: HTMLCanvasElement, type: string, quality: number): strin
   }
 }
 
-export async function compressImage(source: Blob): Promise<string> {
+function bestEncoding(canvas: HTMLCanvasElement, quality: number): string {
+  const candidates = [encode(canvas, 'image/webp', quality), encode(canvas, 'image/jpeg', quality)].filter((value) =>
+    value.startsWith('data:image/'),
+  )
+  return candidates.sort((left, right) => dataUrlBytes(left) - dataUrlBytes(right))[0] ?? ''
+}
+
+export async function compressImage(source: Blob, presetId: ImageSizePreset = activePreset): Promise<string> {
+  const preset = IMAGE_SIZE_PRESETS[normalizeImageSizePreset(presetId)]
   const original = await readAsDataUrl(source)
   if (typeof document === 'undefined') return original
   try {
@@ -53,9 +71,9 @@ export async function compressImage(source: Blob): Promise<string> {
     let width = image.naturalWidth || image.width
     let height = image.naturalHeight || image.height
     if (!width || !height) return original
-    if (width > MAX_WIDTH) {
-      height = Math.max(1, Math.round((height * MAX_WIDTH) / width))
-      width = MAX_WIDTH
+    if (width > preset.maxWidth) {
+      height = Math.max(1, Math.round((height * preset.maxWidth) / width))
+      width = preset.maxWidth
     }
 
     const draw = (nextWidth: number, nextHeight: number) => {
@@ -65,36 +83,37 @@ export async function compressImage(source: Blob): Promise<string> {
     }
     draw(width, height)
 
-    const candidates = [
-      encode(canvas, 'image/webp', QUALITY),
-      encode(canvas, 'image/jpeg', QUALITY),
-      encode(canvas, 'image/png', QUALITY),
-    ].filter((value) => value.startsWith('data:image/'))
-
-    let best = candidates.find((value) => value.length <= MAX_DATA_URL) ?? candidates[0] ?? original
-    let quality = QUALITY
-    while (best.length > MAX_DATA_URL && quality > 0.5) {
-      quality -= 0.1
-      const next = encode(canvas, best.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg', quality)
-      if (next.startsWith('data:image/')) best = next
+    let quality = 0.82
+    let best = bestEncoding(canvas, quality) || original
+    while (dataUrlBytes(best) > preset.maxBytes && quality > 0.46) {
+      quality = Math.max(0.46, quality - 0.08)
+      const next = bestEncoding(canvas, quality)
+      if (next) best = next
     }
-    while (best.length > MAX_DATA_URL && canvas.width > 640) {
-      const nextWidth = Math.round(canvas.width * 0.8)
-      const nextHeight = Math.max(1, Math.round(canvas.height * 0.8))
+    while (dataUrlBytes(best) > preset.maxBytes && canvas.width > 480) {
+      const nextWidth = Math.max(480, Math.round(canvas.width * 0.85))
+      const nextHeight = Math.max(1, Math.round(canvas.height * (nextWidth / canvas.width)))
       draw(nextWidth, nextHeight)
-      const next = encode(canvas, 'image/jpeg', 0.72)
-      if (next.startsWith('data:image/')) best = next
+      const next = bestEncoding(canvas, Math.min(quality, 0.7))
+      if (next) best = next
     }
-    return best.length <= original.length || best.length <= MAX_DATA_URL ? best : original
+
+    const originalFits = dataUrlBytes(original) <= preset.maxBytes && (image.naturalWidth || image.width) <= preset.maxWidth
+    if (originalFits && dataUrlBytes(original) <= dataUrlBytes(best)) return original
+    return best
   } catch {
     return original
   }
 }
 
 export async function compressedImageFromFile(file: Blob): Promise<string> {
-  const compressed = await compressImage(file)
-  if (!compressed || compressed.length > MAX_DATA_URL) {
-    throw new Error('That image is still too large to keep in this browser after compression.')
+  const preset = IMAGE_SIZE_PRESETS[activePreset]
+  const compressed = await compressImage(file, activePreset)
+  if (!compressed || dataUrlBytes(compressed) > preset.maxBytes) {
+    throw new Error(`That image is still too large for the ${preset.label} limit after compression.`)
+  }
+  if (file.size > preset.maxBytes) {
+    compressNotice?.(`That image was compressed to fit the ${preset.label} limit.`)
   }
   return compressed
 }

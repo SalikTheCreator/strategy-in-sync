@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { TEAMMATES } from '../data'
 import { availabilityStatus, canEditPattern, patternSummary } from '../lib/recurrence'
+import { useWorkspacePeople } from '../lib/roster'
 import { isoDate } from '../lib/time'
 import { useApp } from '../state/context'
 import type { RecurringPatternDraft } from '../types'
@@ -15,6 +15,7 @@ export function TeamAvailabilityPanel() {
     role,
     now,
     openProfile,
+    openDirectMessage,
     saveRecurringPattern,
     archiveRecurringPattern,
     savePatternException,
@@ -24,7 +25,7 @@ export function TeamAvailabilityPanel() {
   const demo = state.demoAllAccess
   const [editor, setEditor] = useState<{ draft: RecurringPatternDraft; id?: string } | null>(null)
   const [occurrenceKey, setOccurrenceKey] = useState<string | null>(null)
-  const people = (persona?.workspace === 'family' ? ['Alex Rivera'] : TEAMMATES.filter((name) => name !== 'Alex Rivera'))
+  const people = useWorkspacePeople()
   const patterns = (state.workspaceData.recurringPatterns ?? []).filter((pattern) => !pattern.archived && pattern.workspace === (persona?.workspace ?? 'team'))
   const selected = occurrenceKey
     ? (() => {
@@ -60,9 +61,16 @@ export function TeamAvailabilityPanel() {
                 </h3>
                 <p className="muted">{status}</p>
               </div>
-              <button className="btn secondary compact" type="button" onClick={() => openProfile(name)}>
-                Open profile
-              </button>
+              <div className="pill-row">
+                <button className="btn secondary compact" type="button" onClick={() => openProfile(name)}>
+                  View Profile
+                </button>
+                {name !== viewer ? (
+                  <button className="btn compact" type="button" onClick={() => openDirectMessage(name)}>
+                    Message
+                  </button>
+                ) : null}
+              </div>
             </div>
             {work.length ? (
               work.map((pattern) => (

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { TEAMS } from '../data'
 import { buildInviteLink } from '../lib/inviteLink'
 import { assignableRoles, ROLE_LABELS } from '../lib/permissions'
+import { useWorkspaceRoster } from '../lib/roster'
 import { useApp } from '../state/context'
 import type { RoleId } from '../types'
 
@@ -40,9 +41,20 @@ export function TeamRolesPanel() {
   useEffect(() => {
     setDisplayDraft(state.session?.displayName ?? '')
   }, [state.session?.displayName])
+  const roster = useWorkspaceRoster()
   const preview = state.storageMode === 'device' || state.storageMode === 'shared-folder'
   const visible = preview || can('canInviteMembers') || can('canAssignRoles')
-  const rows = preview ? DEMO_MEMBERS : members
+  const rows = preview
+    ? state.workspaceData.clearedAt
+      ? roster.map((person) => ({
+          userId: person.name,
+          email: person.email,
+          displayName: person.name,
+          role: person.role,
+          joinedAt: 0,
+        }))
+      : DEMO_MEMBERS
+    : members
   const invite = preview ? 'DEMO-NORTHSTAR' : connection.inviteCode
   const roles = assignableRoles(role)
   const canRename = preview ? state.demoAllAccess || role === 'admin' || role === 'super_user' || role === 'personal' : role === 'admin' || role === 'super_user'

@@ -133,7 +133,7 @@ Live Cloud Sync and Self-Hosted modes enforce four roles:
 - Review members and assign roles you are allowed to grant.
 - Rename **Calendar & Work Groups**. Those names become the filter pills on Calendar, Schedule, and Active Work.
 
-**Super User `Start Fresh (Clear Workspace Data)`** lives in **Settings → Storage & Sync**. It uses a multi-step confirmation: review the workspace and backend, check the understanding box, type `CLEAR WORKSPACE`, then confirm. Sample and test items are cleared. The account, members, roles, and Invite Code stay intact.
+**Super User `Start Fresh (Clear Workspace Data)`** lives in **Settings → Storage & Sync**. It uses a multi-step confirmation: review the workspace and backend, check the understanding box, type `CLEAR WORKSPACE`, then confirm. Sample and test items are cleared completely. On live workspaces, only real workspace members remain, along with the account, roles, and Invite Code.
 
 Local / Demo Mode can still turn on **Demo All-Access Mode**. Live modes keep that override off and enforce the role map in `src/lib/permissions.ts`.
 
@@ -165,6 +165,24 @@ Click a teammate’s name to open a **People Profile** with role, team, time zon
 ### Calendar & Work Groups
 
 **Settings → Team & Roles → Calendar & Work Groups** lets Admins rename the groups that appear as filter pills on Calendar, Schedule, and Active Work. Labels can match a team, a family, or a personal setup. The last group stays **Everyone / All**.
+
+### Social → Messages (Real-Time 1:1 DMs & Group Channels)
+
+**Social** opens on **Messages**. Start a 1:1 DM or a group channel such as `#general`. Unread threads sort to the top with count badges. Sent messages show **`Delivered`** until the other person opens the thread, then **`Seen by`** with the reader name and time. Live green presence dots mark who is online now.
+
+- **Edit** keeps the original bubble and adds `Edited [date, time]`
+- **Delete** asks for confirmation, then leaves a grouped notice with counts and timestamps, plus a deletion banner for the other participant(s)
+- Per-thread **Auto-Delete** timers: `24 Hours`, `7 Days`, `30 Days`, or `Never`
+- Snapchat-style **`Save`** keeps a message past the timer and shows **`Saved by [Name]`**
+- **`Ctrl + V`** pastes a screenshot; the preview includes **`✕ Remove image`** before send
+
+### Social → People Directory
+
+**Social → People** is a searchable member directory. Each card shows role, group, time zone, availability, and a live online dot. **View Profile** opens the People Profile. **Message** starts a 1:1 DM.
+
+### Free-Tier Storage Guardrails (`Settings → Storage & Sync`)
+
+**Settings → Storage & Sync** shows a live **Workspace Size** meter with the current workspace size and image count. Admins and Super Users can set **Max Image Size** to **`Compact`**, **`Standard`**, or **`High`**, and can choose the default Message Auto-Delete timer for new conversations. **Start Fresh** clears sample and test items completely and, on live workspaces, leaves only real workspace members.
 
 ---
 
@@ -274,8 +292,10 @@ On a phone, Month view uses a compact day grid with color dots and a selected-da
 
 ### Social, points & recognition
 
-The dedicated **Social** tab keeps helper points and coworker life in one place.
+The dedicated **Social** tab keeps messages, people, helper points, and coworker life in one place.
 
+- **Messages** opens first: 1:1 DMs and group channels, unread auto-sorting with count badges, **`Delivered` / `Seen by`** receipts, live green online dots, Edit / Delete notices, Auto-Delete timers, **`Save`**, and **`Ctrl + V`** screenshot paste
+- **People** is the searchable directory with **View Profile** and **Message**
 - **Leaderboard** and **Gift Points** (weekly allowance plus a thank-you note)
 - **What's Happening** opens on `General`, then hobby clubs such as Gaming, Cooking, Anime, Movies & Shows, K-Dramas, and Sports, plus `All` and `+ New Club`
 - **+ Share Update** accepts photo uploads, drag-and-drop, and **`Ctrl + V` paste**
@@ -316,12 +336,12 @@ On a phone, the main tabs collapse to a thumb-friendly bottom bar, with Ask for 
 | Active Work | Priority board, dates, Update Needed, Knowledge Guides, notes, `@mentions`, Delegate |
 | Overflow & Help | Bounties, attached guides, Needs Documentation close-out, points |
 | Knowledge | Full-page reader and block editor, Ctrl+V screenshots, TOC, version diffs, rollback, archive |
-| Social | Leaderboard, Gift Points, hobby clubs, events and RSVPs, shout-outs, confidential EOM voting |
+| Social | Messages with DMs and group channels, People directory, Leaderboard, Gift Points, hobby clubs, events and RSVPs, shout-outs, confidential EOM voting |
 | Notifications | Header Bell drawer, reminder alerts, and per-category Settings preferences |
 | Archive | Restore, export, dual-manager permanent delete, including Knowledge pages |
-| Settings | Design style, Default Startup Page, theme, accent, Install App, storage, Team & Roles, Calendar & Work Groups, session, workspace mode, notifications, Demo All-Access |
+| Settings | Design style, Default Startup Page, theme, accent, Install App, Storage & Sync with Workspace Size and image caps, Team & Roles, Calendar & Work Groups, session, workspace mode, notifications, Demo All-Access |
 
-In **Local / Demo Mode**, session, theme, design style, events, leave, swaps, tasks, checklists, knowledge, social posts, points, notifications, reminders, and archive persist in this browser’s `localStorage`. **Cloud Sync** and **Self-Hosted / LAN** keep a live shared copy. **Shared Folder / Backup** moves a validated JSON workspace copy between devices.
+In **Local / Demo Mode**, session, theme, design style, events, leave, swaps, tasks, checklists, knowledge, social posts, messages, points, notifications, reminders, and archive persist in this browser’s `localStorage`. **Cloud Sync** and **Self-Hosted / LAN** keep a live shared copy. **Shared Folder / Backup** moves a validated JSON workspace copy between devices.
 
 ### Demo personas
 

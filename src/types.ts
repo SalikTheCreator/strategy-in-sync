@@ -152,6 +152,51 @@ export type WorkKind = 'task' | 'overflow' | 'help'
 
 export type NotificationCategory = 'mentions' | 'update' | 'deadlines' | 'pto' | 'overflow' | 'knowledge' | 'activity' | 'reminders'
 
+export type ChatChannelKind = 'dm' | 'group'
+
+export type ImageSizePreset = 'compact' | 'standard' | 'high'
+export type MessageAutoDelete = '24h' | '7d' | '30d' | 'never'
+
+export type ChatChannel = {
+  id: string
+  name: string
+  kind: ChatChannelKind
+  memberNames: string[]
+  workspace: WorkspaceKind
+  createdAt: number
+  createdBy: string
+  updatedAt: number
+  open?: boolean
+  autoDelete?: MessageAutoDelete
+}
+
+export type ChatMessage = {
+  id: string
+  channelId: string
+  author: string
+  body: string
+  photoUrl?: string
+  mentions?: string[]
+  createdAt: number
+  updatedAt?: number
+  editedAt?: number
+  deletedAt?: number
+  deletedBy?: string
+  savedBy?: string[]
+  readBy?: Record<string, number>
+  workspace: WorkspaceKind
+}
+
+export type ChatRead = {
+  id: string
+  viewer: string
+  channelId: string
+  lastReadAt: number
+  updatedAt?: number
+  deletionNoticeSeenAt?: number
+  deletionNoticeAnchorAt?: number
+}
+
 export type CategoryNotificationPrefs = {
   bell: boolean
   checklist: boolean
@@ -180,6 +225,7 @@ export type AppNotification = {
   workKind?: WorkKind
   workId?: string
   noteId?: string
+  channelId?: string
 }
 
 export type ChecklistItem = {
@@ -826,6 +872,12 @@ export type WorkspaceData = {
   patternExceptions: PatternException[]
   reminderCheckoffs: ReminderCheckoff[]
   peopleProfiles: PeopleProfile[]
+  chatChannels: ChatChannel[]
+  chatMessages: ChatMessage[]
+  chatReads: ChatRead[]
+  imageSizePreset?: ImageSizePreset
+  defaultMessageAutoDelete?: MessageAutoDelete
+  presenceByUser?: Record<string, number>
 }
 
 export type AccountSlice = {

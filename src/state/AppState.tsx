@@ -22,6 +22,11 @@ import {
 import { addDays, isoDate } from '../lib/time'
 import { blocksToBody, emptyKnowledgeDraft, knowledgeCategoryForHelp, normalizeBlocks } from '../lib/knowledge'
 import { mentionNames, parseMentions, reminderNotifications, tabForWork } from '../lib/workDates'
+import { rosterNames } from '../lib/roster'
+import { dmChannelId, pruneExpiredChatMessages, seedChatChannels } from '../lib/messages'
+import { PRESENCE_HEARTBEAT_MS } from '../lib/presence'
+import { setActiveImageSizePreset, setImageCompressNotice } from '../lib/imagePaste'
+import { normalizeImageSizePreset, normalizeMessageAutoDelete } from '../lib/storageGuard'
 import { canEditPattern } from '../lib/recurrence'
 import {
   buildBackup,
@@ -199,13 +204,13 @@ function ledgerFor(workspace: WorkspaceData, name: string, now: number): PointLe
   return existing
 }
 
-function makeNote(body: string, author: string, family: boolean): TaskNote {
+function makeNote(body: string, author: string, family: boolean, roster?: string[]): TaskNote {
   return {
     id: newId('note'),
     body: body.trim(),
     author,
     createdAt: Date.now(),
-    mentions: parseMentions(body, mentionNames(family)),
+    mentions: parseMentions(body, mentionNames(family, roster)),
   }
 }
 
@@ -316,6 +321,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [knowledgePrefill, setKnowledgePrefill] = useState<KnowledgeDraft | null>(null)
   const [socialFocus, setSocialFocus] = useState<string | null>(null)
   const [profileName, setProfileName] = useState<string | null>(null)
+  const [messageFocus, setMessageFocus] = useState<string | null>(null)
   const inviteLaunch = consumeInviteFromLocation()
   const [inviteWelcome] = useState(() => Boolean(inviteLaunch && !loadState().session))
   const [connection, setConnection] = useState<SyncConnection>(() => {
@@ -333,6 +339,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const workspaceRef = useRef(state.workspaceData)
   const workspaceNameRef = useRef(state.workspaceData.workspaceName || connection.workspaceName || '')
   useEffect(() => {
+    setActiveImageSizePreset(normalizeImageSizePreset(state.workspaceData.imageSizePreset))
+  }, [state.workspaceData.imageSizePreset])
+
+  useEffect(() => {
+    setImageCompressNotice((message) => setToast({ message, undo: false }))
+    return () => setImageCompressNotice(null)
+  }, [])
+
+  useEffect(() => {
     workspaceRef.current = state.workspaceData
     if (!workspaceNameRef.current && state.workspaceData.workspaceName?.trim()) {
       workspaceNameRef.current = state.workspaceData.workspaceName.trim()
@@ -345,6 +360,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const liveSlice = sliceFor(state, liveSession, persona?.defaultMode ?? 'simple')
   const role = roleFor(persona, liveSession)
   const demoOpen = effectiveDemoAllAccess(state.storageMode, state.demoAllAccess)
+  const canEditStorageLimits = role === 'admin' || role === 'super_user' || role === 'personal' || demoOpen
+
+  useEffect(() => {
+    if (!liveSession) return
+    const prune = () => {
+      setState((current) => {
+        const next = pruneExpiredChatMessages(current.workspaceData)
+        return next === current.workspaceData ? current : { ...current, workspaceData: next }
+      })
+    }
+    prune()
+    const timer = window.setInterval(prune, 30000)
+    return () => window.clearInterval(timer)
+  }, [liveSession])
 
   const adapterFor = useCallback(
     (mode: StorageMode, current: SyncConnection): SyncAdapter | null => {
@@ -442,9 +471,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const updateWorkspace = useCallback((updater: (workspace: WorkspaceData, session: Session) => WorkspaceData) => {
     setState((current) => {
       if (!current.session) return current
-      return { ...current, workspaceData: updater(current.workspaceData, current.session) }
+      const next = updater(current.workspaceData, current.session)
+      if (next === current.workspaceData) return current
+      return { ...current, workspaceData: next }
     })
   }, [])
+
+  useEffect(() => {
+    if (!liveSession) return
+    const touchPresence = () => {
+      if (document.visibilityState !== 'visible') return
+      updateWorkspace((workspace, session) => {
+        const stamp = Date.now()
+        const previous = workspace.presenceByUser?.[session.displayName] ?? 0
+        if (stamp - previous < 12_000) return workspace
+        return {
+          ...workspace,
+          presenceByUser: { ...(workspace.presenceByUser ?? {}), [session.displayName]: stamp },
+        }
+      })
+    }
+    touchPresence()
+    const onFocus = () => touchPresence()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') touchPresence()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    const timer = window.setInterval(touchPresence, PRESENCE_HEARTBEAT_MS)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.clearInterval(timer)
+    }
+  }, [liveSession, updateWorkspace])
 
   useEffect(() => {
     if (!liveSession) return
@@ -835,7 +895,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearWorkspaceData = useCallback(async () => {
     if (!canClearWorkspace) throw new Error('Only a Super User can clear workspace data.')
-    const blank = blankWorkspaceData(state.workspaceData.workspaceName || connection.workspaceName)
+    const blank = {
+      ...blankWorkspaceData(state.workspaceData.workspaceName || connection.workspaceName),
+      imageSizePreset: normalizeImageSizePreset(state.workspaceData.imageSizePreset),
+      defaultMessageAutoDelete: normalizeMessageAutoDelete(state.workspaceData.defaultMessageAutoDelete),
+    }
     workspaceRef.current = blank
     lastSavedJson.current = ''
     setState((current) => {
@@ -866,7 +930,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }
     setToast({ message: 'Workspace data cleared. Your account, members, and invite code are unchanged.', undo: false })
-  }, [adapterFor, canClearWorkspace, connection, liveSession?.workspaceId, patchConnection, state.storageMode, state.workspaceData.workspaceName])
+  }, [adapterFor, canClearWorkspace, connection, liveSession?.workspaceId, patchConnection, state.storageMode, state.workspaceData.defaultMessageAutoDelete, state.workspaceData.imageSizePreset, state.workspaceData.workspaceName])
 
   const renameWorkspace = useCallback(
     async (name: string) => {
@@ -1907,7 +1971,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setState((current) => {
           if (!current.session) return current
           const family = current.session.workspace === 'family'
-          const note = makeNote(body, current.session.displayName, family)
+          const roster = rosterNames({
+            storageMode: current.storageMode,
+            clearedAt: current.workspaceData.clearedAt,
+            family,
+            members,
+            session: current.session,
+            persona: personaFromSession(current.session),
+            peopleProfiles: current.workspaceData.peopleProfiles ?? [],
+          })
+          const note = makeNote(body, current.session.displayName, family, roster)
           const task = current.workspaceData.tasks.find((entry) => entry.id === taskId)
           if (!task) return current
           return {
@@ -1931,7 +2004,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setState((current) => {
           if (!current.session) return current
           const family = current.session.workspace === 'family'
-          const note = makeNote(body, current.session.displayName, family)
+          const roster = rosterNames({
+            storageMode: current.storageMode,
+            clearedAt: current.workspaceData.clearedAt,
+            family,
+            members,
+            session: current.session,
+            persona: personaFromSession(current.session),
+            peopleProfiles: current.workspaceData.peopleProfiles ?? [],
+          })
+          const note = makeNote(body, current.session.displayName, family, roster)
           if (kind === 'task') {
             const task = current.workspaceData.tasks.find((entry) => entry.id === id)
             if (!task) return current
@@ -3467,6 +3549,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           updateSlice((slice) => ({ ...slice, mainTab: tabForWork(notification.workKind as WorkKind) }))
           return
         }
+        if (notification.channelId) setMessageFocus(notification.channelId)
         updateSlice((slice) => ({
           ...slice,
           mainTab: notification.tab,
@@ -3479,6 +3562,297 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profileName,
       openProfile: (name) => setProfileName(name),
       closeProfile: () => setProfileName(null),
+      messageFocus,
+      clearMessageFocus: () => setMessageFocus(null),
+      openDirectMessage: (name) => {
+        if (!liveSession || !name.trim() || name === liveSession.displayName) return
+        const id = dmChannelId(liveSession.displayName, name)
+        updateWorkspace((workspace, session) => {
+          const channels = workspace.chatChannels?.length ? workspace.chatChannels : seedChatChannels()
+          if (channels.some((channel) => channel.id === id)) return { ...workspace, chatChannels: channels }
+          const stamp = Date.now()
+          return {
+            ...workspace,
+            chatChannels: [
+              ...channels,
+              {
+                id,
+                name,
+                kind: 'dm',
+                memberNames: [session.displayName, name],
+                workspace: session.workspace,
+                createdAt: stamp,
+                createdBy: session.displayName,
+                updatedAt: stamp,
+              },
+            ],
+          }
+        })
+        setProfileName(null)
+        setMessageFocus(id)
+        updateSlice((slice) => ({ ...slice, mainTab: 'social', subTabs: { ...slice.subTabs, social: 'messages' } }))
+      },
+      sendChatMessage: (channelId, body, photoUrl) => {
+        if (!liveSession) return
+        const text = body.trim()
+        if (!text && !photoUrl) return
+        updateWorkspace((workspace, session) => {
+          const family = session.workspace === 'family'
+          const roster = rosterNames({
+            storageMode: state.storageMode,
+            clearedAt: workspace.clearedAt,
+            family,
+            members,
+            session,
+            persona: personaFromSession(session),
+            peopleProfiles: workspace.peopleProfiles ?? [],
+          })
+          const channels = workspace.chatChannels?.length ? workspace.chatChannels : seedChatChannels()
+          const channel = channels.find((entry) => entry.id === channelId)
+          if (!channel) return workspace
+          const stamp = Date.now()
+          const mentions = parseMentions(text, roster)
+          const message = {
+            id: newId('msg'),
+            channelId,
+            author: session.displayName,
+            body: text,
+            photoUrl,
+            mentions,
+            createdAt: stamp,
+            updatedAt: stamp,
+            workspace: session.workspace,
+          }
+          const recipients =
+            channel.kind === 'dm'
+              ? channel.memberNames.filter((entry) => entry !== session.displayName)
+              : mentions.filter((entry) => entry !== session.displayName)
+          const alerts: AppNotification[] = recipients.map((recipient) => ({
+            id: newId('ntf'),
+            recipient,
+            category: channel.kind === 'dm' ? 'activity' : 'mentions',
+            title: channel.kind === 'dm' ? `${session.displayName} sent you a message` : `${session.displayName} mentioned you in ${channel.name}`,
+            body: text || 'Photo',
+            createdAt: stamp,
+            read: false,
+            tab: 'social',
+            subTab: 'messages',
+            channelId,
+          }))
+          return {
+            ...workspace,
+            chatChannels: channels.map((entry) => (entry.id === channelId ? { ...entry, updatedAt: stamp } : entry)),
+            chatMessages: [...(workspace.chatMessages ?? []), message],
+            notifications: [...alerts, ...(workspace.notifications ?? [])],
+          }
+        })
+      },
+      createGroupChannel: (name, memberNames) => {
+        const trimmed = name.trim()
+        const label = trimmed.startsWith('#') ? trimmed : `#${trimmed.replace(/^#+/, '')}`
+        const id = newId('channel')
+        if (!liveSession || !trimmed) return id
+        updateWorkspace((workspace, session) => {
+          const stamp = Date.now()
+          const membersForChannel = [...new Set([session.displayName, ...memberNames.filter(Boolean)])]
+          return {
+            ...workspace,
+            chatChannels: [
+              ...(workspace.chatChannels?.length ? workspace.chatChannels : seedChatChannels()),
+              {
+                id,
+                name: label,
+                kind: 'group',
+                memberNames: membersForChannel,
+                workspace: session.workspace,
+                createdAt: stamp,
+                createdBy: session.displayName,
+                updatedAt: stamp,
+                open: memberNames.length === 0,
+              },
+            ],
+          }
+        })
+        setMessageFocus(id)
+        return id
+      },
+      editChatMessage: (messageId, body, photoUrl) => {
+        if (!liveSession) return
+        const text = body.trim()
+        updateWorkspace((workspace, session) => {
+          const messages = workspace.chatMessages ?? []
+          const current = messages.find((entry) => entry.id === messageId)
+          if (!current || current.author !== session.displayName || current.deletedAt) return workspace
+          const nextPhoto = photoUrl === undefined ? current.photoUrl : photoUrl.trim() || undefined
+          if (!text && !nextPhoto) return workspace
+          if (text === current.body && nextPhoto === current.photoUrl) return workspace
+          const stamp = Date.now()
+          return {
+            ...workspace,
+            chatMessages: messages.map((entry) =>
+              entry.id === messageId ? { ...entry, body: text, photoUrl: nextPhoto, editedAt: stamp, updatedAt: stamp } : entry,
+            ),
+            chatChannels: (workspace.chatChannels ?? []).map((channel) =>
+              channel.id === current.channelId ? { ...channel, updatedAt: stamp } : channel,
+            ),
+          }
+        })
+      },
+      deleteChatMessage: (messageId) => {
+        if (!liveSession) return
+        updateWorkspace((workspace, session) => {
+          const messages = workspace.chatMessages ?? []
+          const current = messages.find((entry) => entry.id === messageId)
+          if (!current || current.author !== session.displayName || current.deletedAt) return workspace
+          const stamp = Date.now()
+          return {
+            ...workspace,
+            chatMessages: messages.map((entry) =>
+              entry.id === messageId
+                ? {
+                    ...entry,
+                    body: '',
+                    photoUrl: undefined,
+                    mentions: [],
+                    deletedAt: stamp,
+                    deletedBy: session.displayName,
+                    updatedAt: stamp,
+                  }
+                : entry,
+            ),
+            chatChannels: (workspace.chatChannels ?? []).map((channel) =>
+              channel.id === current.channelId ? { ...channel, updatedAt: stamp } : channel,
+            ),
+          }
+        })
+      },
+      markChannelRead: (channelId) => {
+        if (!liveSession) return
+        updateWorkspace((workspace, session) => {
+          const reads = workspace.chatReads ?? []
+          const id = `${session.displayName}:${channelId}`
+          const latest = Math.max(
+            0,
+            ...(workspace.chatMessages ?? [])
+              .filter((message) => message.channelId === channelId)
+              .map((message) => Math.max(message.createdAt, message.updatedAt ?? 0, message.deletedAt ?? 0, message.editedAt ?? 0)),
+          )
+          const stamp = Math.max(Date.now(), latest)
+          const existing = reads.find((entry) => entry.id === id)
+          const previousLastRead = existing?.lastReadAt ?? 0
+          const seenAt = existing?.deletionNoticeSeenAt ?? 0
+          const unseenDeletion = (workspace.chatMessages ?? []).some(
+            (message) =>
+              message.channelId === channelId &&
+              Boolean(message.deletedAt) &&
+              (message.deletedAt ?? 0) > previousLastRead &&
+              (message.deletedAt ?? 0) > seenAt &&
+              (message.deletedBy || message.author) !== session.displayName,
+          )
+          const deletionNoticeAnchorAt = existing?.deletionNoticeAnchorAt ?? (unseenDeletion ? previousLastRead : undefined)
+          const needsAnchor = unseenDeletion && existing?.deletionNoticeAnchorAt === undefined
+          const readStamp = Date.now()
+          let messagesChanged = false
+          const chatMessages = (workspace.chatMessages ?? []).map((message) => {
+            if (message.channelId !== channelId || message.author === session.displayName || message.deletedAt) return message
+            if (message.readBy?.[session.displayName]) return message
+            messagesChanged = true
+            return {
+              ...message,
+              readBy: { ...(message.readBy ?? {}), [session.displayName]: readStamp },
+              updatedAt: readStamp,
+            }
+          })
+          const readsUnchanged = Boolean(existing && existing.lastReadAt >= latest && !needsAnchor)
+          if (readsUnchanged && !messagesChanged) return workspace
+          return {
+            ...workspace,
+            chatMessages: messagesChanged ? chatMessages : workspace.chatMessages,
+            chatReads: readsUnchanged
+              ? reads
+              : [
+              ...reads.filter((entry) => entry.id !== id),
+              {
+                id,
+                viewer: session.displayName,
+                channelId,
+                lastReadAt: stamp,
+                updatedAt: stamp,
+                deletionNoticeSeenAt: existing?.deletionNoticeSeenAt,
+                deletionNoticeAnchorAt,
+              },
+            ],
+          }
+        })
+      },
+      toggleSaveChatMessage: (messageId) => {
+        if (!liveSession) return
+        updateWorkspace((workspace, session) => {
+          const messages = workspace.chatMessages ?? []
+          const current = messages.find((entry) => entry.id === messageId)
+          if (!current || current.deletedAt) return workspace
+          const savedBy = current.savedBy ?? []
+          const nextSaved = savedBy.includes(session.displayName)
+            ? savedBy.filter((name) => name !== session.displayName)
+            : [...savedBy, session.displayName]
+          const stamp = Date.now()
+          return {
+            ...workspace,
+            chatMessages: messages.map((entry) =>
+              entry.id === messageId ? { ...entry, savedBy: nextSaved, updatedAt: stamp } : entry,
+            ),
+          }
+        })
+      },
+      setChannelAutoDelete: (channelId, autoDelete) => {
+        if (!liveSession) return
+        const next = normalizeMessageAutoDelete(autoDelete)
+        updateWorkspace((workspace) => ({
+          ...workspace,
+          chatChannels: (workspace.chatChannels ?? seedChatChannels()).map((channel) =>
+            channel.id === channelId ? { ...channel, autoDelete: next, updatedAt: Date.now() } : channel,
+          ),
+        }))
+      },
+      setImageSizePreset: (preset) => {
+        if (!liveSession || !canEditStorageLimits) return
+        const next = normalizeImageSizePreset(preset)
+        setActiveImageSizePreset(next)
+        updateWorkspace((workspace) => ({ ...workspace, imageSizePreset: next }))
+      },
+      setDefaultMessageAutoDelete: (autoDelete) => {
+        if (!liveSession || !canEditStorageLimits) return
+        updateWorkspace((workspace) => ({ ...workspace, defaultMessageAutoDelete: normalizeMessageAutoDelete(autoDelete) }))
+      },
+      pruneExpiredChatMessages: () => {
+        setState((current) => {
+          const next = pruneExpiredChatMessages(current.workspaceData)
+          return next === current.workspaceData ? current : { ...current, workspaceData: next }
+        })
+      },
+      dismissDeletionNotice: (channelId) => {
+        if (!liveSession) return
+        updateWorkspace((workspace, session) => {
+          const reads = workspace.chatReads ?? []
+          const id = `${session.displayName}:${channelId}`
+          const existing = reads.find((entry) => entry.id === id)
+          const stamp = Date.now()
+          return {
+            ...workspace,
+            chatReads: [
+              ...reads.filter((entry) => entry.id !== id),
+              {
+                id,
+                viewer: session.displayName,
+                channelId,
+                lastReadAt: existing?.lastReadAt ?? stamp,
+                updatedAt: stamp,
+                deletionNoticeSeenAt: stamp,
+              },
+            ],
+          }
+        })
+      },
       savePeopleProfile: (profile) => {
         updateWorkspace((workspace) => {
           const others = (workspace.peopleProfiles ?? []).filter((entry) => entry.name !== profile.name)
@@ -3611,7 +3985,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
       },
     }
-  }, [adapterFor, allowed, canClearWorkspace, changeMemberRole, clearWorkspaceData, connection, createLiveWorkspace, demoOpen, inviteLaunch, inviteWelcome, joinLiveWorkspace, knowledgePrefill, knowledgeSession, lastArchive, liveSignIn, liveSignUp, liveSession, liveSlice, members, now, patchConnection, pendingNav, persona, profileName, refreshMembers, removeMember, renameWorkspace, role, signInCustom, signInPersona, socialFocus, state, testConnection, toast, updateDisplayName, updateSlice, updateWorkspace, workFocus])
+  }, [adapterFor, allowed, canClearWorkspace, canEditStorageLimits, changeMemberRole, clearWorkspaceData, connection, createLiveWorkspace, demoOpen, inviteLaunch, inviteWelcome, joinLiveWorkspace, knowledgePrefill, knowledgeSession, lastArchive, liveSignIn, liveSignUp, liveSession, liveSlice, members, messageFocus, now, patchConnection, pendingNav, persona, profileName, refreshMembers, removeMember, renameWorkspace, role, signInCustom, signInPersona, socialFocus, state, testConnection, toast, updateDisplayName, updateSlice, updateWorkspace, workFocus])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }
