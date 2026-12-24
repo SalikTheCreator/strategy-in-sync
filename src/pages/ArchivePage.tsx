@@ -66,7 +66,7 @@ export function ArchivePage() {
       return visibleTasks.map((entry) => ({
         title: entry.title,
         owner: entry.assignees?.join(', ') ?? entry.owner ?? '',
-        team: teamLabel(entry.team),
+        team: teamLabel(entry.team, state.teamLabels),
         priority: entry.priority,
         note: entry.description ?? entry.note ?? '',
         archivedBy: entry.archivedBy,
@@ -114,7 +114,7 @@ export function ArchivePage() {
         archivedAt: formatStamp(entry.archivedAt),
       })),
     ]
-  }, [sub, visibleChecklistItems, visibleChecklists, visibleEvents, visibleHelp, visibleKnowledge, visibleLeave, visibleTasks])
+  }, [sub, state.teamLabels, visibleChecklistItems, visibleChecklists, visibleEvents, visibleHelp, visibleKnowledge, visibleLeave, visibleTasks])
 
   function exportAs(format: 'csv' | 'json') {
     if (!can('canExportArchive')) return
@@ -255,7 +255,7 @@ export function ArchivePage() {
             <div key={entry.id} className="item-card">
               <h3>{entry.title}</h3>
               <p className="muted">
-                {entry.date} · {formatClock(entry.startTime)} · {scopeLabel(entry.scope)} · archived by {entry.archivedBy} ·{' '}
+                {entry.date} · {formatClock(entry.startTime)} · {scopeLabel(entry.scope, state.teamLabels)} · archived by {entry.archivedBy} ·{' '}
                 {formatStamp(entry.archivedAt)}
               </p>
               <div className="pill-row" style={{ marginTop: 10 }}>
@@ -296,7 +296,7 @@ export function ArchivePage() {
                 </div>
               </div>
               <p className="muted">
-                {(entry.assignees ?? [entry.owner]).filter(Boolean).join(', ')} · {family ? 'Household' : teamLabel(entry.team)} ·{' '}
+                {(entry.assignees ?? [entry.owner]).filter(Boolean).join(', ')} · {family ? 'Household' : teamLabel(entry.team, state.teamLabels)} ·{' '}
                 {entry.description || entry.note} · {formatStamp(entry.archivedAt)}
               </p>
               <div className="pill-row" style={{ marginTop: 10 }}>

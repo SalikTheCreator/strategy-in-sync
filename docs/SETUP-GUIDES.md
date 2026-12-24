@@ -25,7 +25,7 @@ Use this when two or more people need the same workspace and you are happy to us
 
 1. Create a free account at [https://supabase.com](https://supabase.com) and start a new project. The free tier is enough for a small team.
 2. Wait until the project finishes starting.
-3. Open the **SQL Editor**, paste the entire contents of `supabase/schema.sql` from this project, and run it once.
+3. Open the **SQL Editor**, paste the entire contents of `supabase/schema.sql` from this project, and run it. You can run the same file again later if you need to refresh the Cloud Sync setup.
 4. Open **Project Settings → API**. Copy the **Project URL** and the **anon public** key.
 5. In Strategy in Sync, choose **Cloud Sync**.
 6. Paste the Project URL and Anon Key into the **Connect Cloud Sync** form. Non-developers can do this in the app; you do not have to edit code. Optional: put the same values in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
@@ -33,9 +33,9 @@ Use this when two or more people need the same workspace and you are happy to us
 8. Enter your name, email, and a password with at least 8 characters, then click **Sign Up**.
 9. The first person who creates a workspace becomes **Super User**.
 10. Open **Settings → Team & Roles**, click **Copy Invite Code** or **Copy Invite Link**, and send that to your partner or team.
-11. The other person chooses Cloud Sync, signs up or signs in, enters the Invite Code, and joins as a **Standard Employee**. An invite link fills in the connection details and Invite Code automatically when the Project URL is a Cloud Sync address.
+11. The other person chooses Cloud Sync, signs up or signs in, enters the Invite Code, and joins as a **Standard Employee**. If Cloud Sync asks them to confirm their email first, they sign in afterward with the same Invite Code and land in that workspace. An invite link fills in the connection details and Invite Code automatically when the Project URL is a Cloud Sync address.
 12. Super Users and Admins can rename the workspace in **Settings → Team & Roles**. Anyone can update their Display Name there or in their People Profile.
-13. If this Cloud Sync project was created earlier, paste `supabase/schema.sql` into the SQL editor again so workspace rename, display-name updates, invite-code protection, and safer workspace saves are added.
+13. If this Cloud Sync project was created earlier, paste `supabase/schema.sql` into the SQL editor again so workspace rename, display-name updates, invite-code protection, and safer workspace saves are added. Running the file again is safe.
 
 Live updates appear for everyone in the workspace without refreshing the page.
 

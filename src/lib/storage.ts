@@ -18,6 +18,8 @@ import {
   seedTasks,
   seedWorkspaceData,
   SEED_TASK_DATES,
+  canonicalScope,
+  canonicalTeamId,
 } from '../data'
 import type {
   AccountSlice,
@@ -38,10 +40,15 @@ import type {
   ShiftSwap,
   SisEvent,
   TaskNote,
+  TeamId,
+  EventScope,
+  LeaveEntry,
+  PeopleProfile,
   WorkspaceData,
 } from '../types'
 import { defaultNotificationPrefs, normalizeNotificationPrefs } from './notifications'
 import { migrateKnowledgeCategory, normalizeBlocks, blocksToBody } from './knowledge'
+import { normalizeStartupTab } from './startupTab'
 
 const KEY = 'sis.v1'
 
@@ -117,6 +124,7 @@ export const DEFAULT_STATE: PersistedState = {
   theme: 'light',
   accent: 'forest',
   design: 'classic',
+  startupTab: 'checklists',
   storageMode: 'device',
   sessionTimeout: '7d',
   mode: 'simple',
@@ -294,6 +302,31 @@ function migrateTaskDates(task: LiveTask): LiveTask {
   return applySeedTaskDates({ ...task, notes: task.notes?.length ? task.notes : [] })
 }
 
+function migrateTeam(id: string | undefined): TeamId {
+  return canonicalTeamId(id ?? 'company') as TeamId
+}
+
+function migrateScope(id: string | undefined): EventScope {
+  return canonicalScope(id ?? 'company') as EventScope
+}
+
+function migrateTeamLabels(labels: Record<string, string> | undefined): Record<string, string> {
+  const next: Record<string, string> = {}
+  for (const [id, label] of Object.entries(labels ?? {})) {
+    const canonical = canonicalTeamId(id)
+    if (!next[canonical]) next[canonical] = label
+  }
+  return next
+}
+
+function migrateLeave<T extends LeaveEntry>(entry: T): T {
+  return { ...entry, team: migrateTeam(entry.team) }
+}
+
+function migrateProfile(profile: PeopleProfile): PeopleProfile {
+  return { ...profile, team: migrateTeam(profile.team) }
+}
+
 function migrateOverflowDates(task: OverflowTask): OverflowTask {
   const seed = seedOverflowTasks().find((entry) => entry.id === task.id)
   const dated =
@@ -307,7 +340,7 @@ function migrateOverflowDates(task: OverflowTask): OverflowTask {
           updateDueDate: seed.updateDueDate,
           updateDueTime: seed.updateDueTime,
         }
-  return { ...dated, history: dated.history ?? [], notes: normalizeNotes(dated.notes) }
+  return { ...dated, team: migrateTeam(dated.team), history: dated.history ?? [], notes: normalizeNotes(dated.notes) }
 }
 
 function migrateHelpDates(ticket: HelpTicket): HelpTicket {
@@ -346,7 +379,7 @@ function normalizeTask(task: Partial<LiveTask> & { id: string; title: string; ow
     blockedReason: task.blockedReason,
     assignees,
     reportingManager: task.reportingManager ?? 'Elena Torres',
-    team: task.team ?? 'company',
+    team: migrateTeam(task.team),
     dueDate: task.dueDate ?? '2026-12-23',
     startDate: task.startDate,
     ongoing: task.ongoing,
@@ -390,6 +423,7 @@ function normalizeSwap(swap: ShiftSwap): ShiftSwap {
     startTime: swap.startTime ?? '09:00',
     endTime: swap.endTime ?? '17:00',
     note: swap.note ?? '',
+    team: migrateTeam(swap.team),
     requestType: swap.requestType ?? (swap.leaveId ? 'cover' : 'either'),
     offers: (swap.offers ?? []).map((offer) => ({
       ...offer,
@@ -422,6 +456,7 @@ function normalizeEvent(event: SisEvent): SisEvent {
     ...event,
     entryType: event.entryType ?? entryTypeFor(event.category, event.title),
     category: event.category ?? 'Meeting',
+    scope: migrateScope(event.scope),
   }
 }
 
@@ -478,7 +513,7 @@ function normalizeClearedWorkspace(raw: Partial<WorkspaceData>): WorkspaceData {
     workspaceName: raw.workspaceName,
     clearedAt: raw.clearedAt,
     events: (raw.events ?? []).map(normalizeEvent),
-    leaveRequests: raw.leaveRequests ?? [],
+    leaveRequests: (raw.leaveRequests ?? []).map(migrateLeave),
     checklists: (raw.checklists ?? []).map((list) => ({
       ...list,
       items: list.items.map(normalizeChecklistItem),
@@ -492,7 +527,7 @@ function normalizeClearedWorkspace(raw: Partial<WorkspaceData>): WorkspaceData {
       archivedAt: entry.archivedAt,
       archivedBy: entry.archivedBy,
     })),
-    archivedLeave: raw.archivedLeave ?? [],
+    archivedLeave: (raw.archivedLeave ?? []).map(migrateLeave),
     archivedTasks: (raw.archivedTasks ?? []).map(normalizeArchivedTask),
     resolvedHelp: raw.resolvedHelp ?? [],
     shiftSwaps: (raw.shiftSwaps ?? []).map(normalizeSwap),
@@ -522,7 +557,7 @@ function normalizeClearedWorkspace(raw: Partial<WorkspaceData>): WorkspaceData {
     recurringPatterns: raw.recurringPatterns ?? [],
     patternExceptions: raw.patternExceptions ?? [],
     reminderCheckoffs: raw.reminderCheckoffs ?? [],
-    peopleProfiles: raw.peopleProfiles ?? seedPeopleProfiles(),
+    peopleProfiles: (raw.peopleProfiles ?? seedPeopleProfiles()).map(migrateProfile),
   }
 }
 
@@ -537,7 +572,7 @@ function normalizeWorkspace(
     workspaceName: raw?.workspaceName,
     clearedAt: raw?.clearedAt,
     events: (raw?.events ?? seed.events).map(normalizeEvent),
-    leaveRequests: raw?.leaveRequests ?? seed.leaveRequests,
+    leaveRequests: (raw?.leaveRequests ?? seed.leaveRequests).map(migrateLeave),
     checklists: (raw?.checklists ?? seed.checklists).map((list) => ({
       ...list,
       items: list.items.map(normalizeChecklistItem),
@@ -547,7 +582,7 @@ function normalizeWorkspace(
       items: list.items.map(normalizeChecklistItem),
     })),
     archivedEvents: (raw?.archivedEvents ?? []).map((entry) => ({ ...normalizeEvent(entry), archivedAt: entry.archivedAt, archivedBy: entry.archivedBy })),
-    archivedLeave: raw?.archivedLeave ?? [],
+    archivedLeave: (raw?.archivedLeave ?? []).map(migrateLeave),
     archivedTasks: (raw?.archivedTasks ?? seed.archivedTasks).map(normalizeArchivedTask),
     resolvedHelp: raw?.resolvedHelp ?? seed.resolvedHelp,
     shiftSwaps: (raw?.shiftSwaps ?? seed.shiftSwaps).map(normalizeSwap),
@@ -586,7 +621,7 @@ function normalizeWorkspace(
     recurringPatterns: raw?.recurringPatterns ?? seedRecurringPatterns(),
     patternExceptions: raw?.patternExceptions ?? seedPatternExceptions(),
     reminderCheckoffs: raw?.reminderCheckoffs ?? [],
-    peopleProfiles: raw?.peopleProfiles ?? seedPeopleProfiles(),
+    peopleProfiles: (raw?.peopleProfiles ?? seedPeopleProfiles()).map(migrateProfile),
   }
 
   if (!raw?.tasks) {
@@ -682,9 +717,10 @@ export function loadState(): PersistedState {
       ...parsed,
       accent,
       design,
+      startupTab: normalizeStartupTab(parsed.startupTab),
       storageMode,
       demoAllAccess: live ? false : parsed.demoAllAccess !== false,
-      teamLabels: parsed.teamLabels ?? {},
+      teamLabels: migrateTeamLabels(parsed.teamLabels),
       accounts: normalizedAccounts,
       mainTab: migrateMainTab(parsed.mainTab),
       subTabs: migrateSubTabs(parsed.subTabs),

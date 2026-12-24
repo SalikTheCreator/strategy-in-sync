@@ -190,7 +190,7 @@ export function SchedulePage() {
           ? 'Approvals'
           : sub === 'availability'
             ? 'Team Availability'
-            : 'Schedule Sheet'
+            : 'Events & Tasks'
 
   function saveDecision() {
     if (!decision) return
@@ -231,7 +231,7 @@ export function SchedulePage() {
         <div className="pill-row">
           {sub === 'sheet' && can('canCreateEvent') ? (
             <button className="btn" type="button" onClick={() => setEventEditor({ mode: 'add' })}>
-              + Add row
+              + Add Event / Task
             </button>
           ) : null}
           {sub === 'pto' || sub === 'sheet' ? (
@@ -276,7 +276,7 @@ export function SchedulePage() {
                     </h3>
                     <p className="muted">
                       {entry.start}
-                      {entry.end !== entry.start ? ` → ${entry.end}` : ''} · {family ? 'Household' : teamLabel(entry.team)}
+                      {entry.end !== entry.start ? ` → ${entry.end}` : ''} · {family ? 'Household' : teamLabel(entry.team, state.teamLabels)}
                     </p>
                   </div>
                   <span className={`leave inline ${leaveClass(entry.status)}`}>{leaveLabel(entry.status)}</span>
@@ -330,7 +330,7 @@ export function SchedulePage() {
                   <span className={`badge ${event.priority.toLowerCase()}`}>{event.priority}</span>
                 </div>
                 <p className="muted">
-                  {event.date} · {formatClock(event.startTime)}–{formatClock(event.endTime)} · {scopeLabel(event.scope)}
+                  {event.date} · {formatClock(event.startTime)}–{formatClock(event.endTime)} · {scopeLabel(event.scope, state.teamLabels)}
                 </p>
                 <div className="badge-row">
                   <span className="tag">{event.entryType}</span>
@@ -385,7 +385,7 @@ export function SchedulePage() {
                     <td>
                       <span className="tag">PTO / Leave</span>
                     </td>
-                    <td>{family ? 'Household' : teamLabel(entry.team)}</td>
+                    <td>{family ? 'Household' : teamLabel(entry.team, state.teamLabels)}</td>
                     <td>Shared Now</td>
                     <td>
                       <div className="sheet-actions">
@@ -434,7 +434,7 @@ export function SchedulePage() {
                     <td>
                       <span className="tag">{event.category}</span>
                     </td>
-                    <td>{scopeLabel(event.scope)}</td>
+                    <td>{scopeLabel(event.scope, state.teamLabels)}</td>
                     <td>{visibilityLabel(event)}</td>
                     <td>
                       <div className="sheet-actions">
@@ -476,7 +476,7 @@ export function SchedulePage() {
                     {entry.person === viewer ? ' · You' : ''}
                   </h3>
                   <p className="muted">
-                    {entry.start} → {entry.end} · {family ? 'Household' : teamLabel(entry.team)} · {entry.leaveType ?? 'PTO'}
+                    {entry.start} → {entry.end} · {family ? 'Household' : teamLabel(entry.team, state.teamLabels)} · {entry.leaveType ?? 'PTO'}
                     {entry.note ? ` · ${entry.note}` : ''}
                   </p>
                   {entry.decidedBy ? (
@@ -518,7 +518,7 @@ export function SchedulePage() {
                         {swap.person} · {shiftWindow(swap)}
                       </h3>
                       <p className="muted">
-                        {family ? 'Household' : teamLabel(swap.team)}
+                        {family ? 'Household' : teamLabel(swap.team, state.teamLabels)}
                         {swap.note ? ` · ${swap.note}` : ''}
                       </p>
                     </div>
@@ -640,7 +640,7 @@ export function SchedulePage() {
                 <div>
                   <h3>{entry.person}</h3>
                   <p className="muted">
-                    {entry.start} → {entry.end} · {family ? 'Household' : teamLabel(entry.team)} · {entry.leaveType ?? 'PTO'}
+                    {entry.start} → {entry.end} · {family ? 'Household' : teamLabel(entry.team, state.teamLabels)} · {entry.leaveType ?? 'PTO'}
                     {entry.note ? ` · ${entry.note}` : ''}
                   </p>
                 </div>
@@ -946,7 +946,7 @@ export function SchedulePage() {
                 >
                   {TEAMS.map((team) => (
                     <option key={team.id} value={team.id}>
-                      {team.label}
+                      {teamLabel(team.id, state.teamLabels)}
                     </option>
                   ))}
                 </select>

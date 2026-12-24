@@ -12,6 +12,14 @@ function asRole(value: string | undefined): RoleId {
   return 'employee'
 }
 
+function asWorkspaceRow(data: unknown): { id: string; name: string; invite_code?: string } | null {
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row || typeof row !== 'object') return null
+  const value = row as { id?: string; name?: string; invite_code?: string }
+  if (!value.id) return null
+  return { id: value.id, name: value.name?.trim() || 'Workspace', invite_code: value.invite_code }
+}
+
 export function createSupabaseAdapter(url: string, anonKey: string): SyncAdapter {
   const supabase = clientFor(url, anonKey)
 
@@ -78,7 +86,7 @@ export function createSupabaseAdapter(url: string, anonKey: string): SyncAdapter
       const workspace = await this.createWorkspace!(token, input.workspaceName || 'Workspace', input.displayName, input.email)
       return { token, user: await currentUser(), workspace, role: 'super_user' }
     },
-    async signIn(email, password, displayName) {
+    async signIn(email, password, displayName, extras) {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password })
       if (error || !data.session) throw new Error(error?.message || 'Could not sign in.')
       const nextName = displayName?.trim()
@@ -88,7 +96,20 @@ export function createSupabaseAdapter(url: string, anonKey: string): SyncAdapter
       }
       const user = await currentUser()
       if (nextName) user.displayName = nextName
-      const workspaces = await memberships()
+      let workspaces = await memberships()
+      if (workspaces.length === 0) {
+        const memberName = nextName || user.displayName
+        const inviteCode = extras?.inviteCode?.trim()
+        const workspace = inviteCode
+          ? await this.joinWorkspace!(data.session.access_token, inviteCode, memberName, user.email)
+          : await this.createWorkspace!(
+              data.session.access_token,
+              extras?.workspaceName?.trim() || 'Workspace',
+              memberName,
+              user.email,
+            )
+        workspaces = [workspace]
+      }
       const workspace = workspaces[0]
       if (workspace?.id) {
         if (nextName) {
@@ -123,7 +144,8 @@ export function createSupabaseAdapter(url: string, anonKey: string): SyncAdapter
         member_email: email,
       })
       if (error) throw new Error(error.message)
-      const row = data as { id: string; name: string; invite_code: string }
+      const row = asWorkspaceRow(data)
+      if (!row) throw new Error('Workspace was created, but no workspace details were returned.')
       return { id: row.id, name: row.name, inviteCode: row.invite_code, role: 'super_user' }
     },
     async joinWorkspace(_token, inviteCode, displayName, email) {
@@ -133,8 +155,9 @@ export function createSupabaseAdapter(url: string, anonKey: string): SyncAdapter
         member_email: email,
       })
       if (error) throw new Error(error.message)
-      const row = data as { id: string; name: string; invite_code: string }
-      return { id: row.id, name: row.name, role: 'employee' }
+      const row = asWorkspaceRow(data)
+      if (!row) throw new Error('Joined the workspace, but no workspace details were returned.')
+      return { id: row.id, name: row.name, inviteCode: row.invite_code, role: 'employee' }
     },
     async listMembers(_token, workspaceId) {
       const { data, error } = await supabase
@@ -161,13 +184,13 @@ export function createSupabaseAdapter(url: string, anonKey: string): SyncAdapter
       const nextName = name.trim()
       if (!nextName) throw new Error('Enter a workspace name.')
       const rpc = await supabase.rpc('rename_workspace', { ws: workspaceId, workspace_name: nextName })
-      if (!rpc.error && rpc.data) {
-        const row = rpc.data as { id: string; name: string; invite_code: string }
-        return { id: row.id, name: row.name, inviteCode: row.invite_code }
+      const renamed = !rpc.error ? asWorkspaceRow(rpc.data) : null
+      if (renamed) {
+        return { id: renamed.id, name: renamed.name || nextName, inviteCode: renamed.invite_code }
       }
-      const { data, error } = await supabase.from('workspaces').update({ name: nextName }).eq('id', workspaceId).select('id, name, invite_code').maybeSingle()
+      const { data, error } = await supabase.from('workspaces').update({ name: nextName }).eq('id', workspaceId).select('id, name').maybeSingle()
       if (error || !data) throw new Error(rpc.error?.message || error?.message || 'Could not rename the workspace. Re-run supabase/schema.sql if this project was created earlier.')
-      return { id: data.id, name: data.name, inviteCode: data.invite_code }
+      return { id: data.id, name: data.name || nextName }
     },
     async updateDisplayName(_token, workspaceId, displayName) {
       const nextName = displayName.trim()

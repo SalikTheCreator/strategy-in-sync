@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { LEAVE_TYPES, TEAMS } from '../data'
+import { LEAVE_TYPES, TEAMS, teamLabel } from '../data'
+import { useApp } from '../state/context'
 import type { LeaveType, PtoDraft, TeamId } from '../types'
 import { Modal } from './Modal'
 
@@ -18,6 +19,7 @@ export function PtoEditor({
   onSave: (draft: PtoDraft) => void
   onClose: () => void
 }) {
+  const { state } = useApp()
   const [draft, setDraft] = useState<PtoDraft>({
     person: defaultPerson,
     team: defaultTeam,
@@ -74,7 +76,7 @@ export function PtoEditor({
             >
               {TEAMS.map((team) => (
                 <option key={team.id} value={team.id}>
-                  {team.label}
+                  {teamLabel(team.id, state.teamLabels)}
                 </option>
               ))}
             </select>

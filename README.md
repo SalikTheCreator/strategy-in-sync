@@ -71,12 +71,12 @@ Demo All-Access Mode stays available in **Settings → Permissions** so you can 
 Use this when two or more people need the same live workspace.
 
 1. Create a free account at [https://supabase.com](https://supabase.com) and start a new project. The free tier is enough for a small team.
-2. Open the **SQL Editor**, paste the entire contents of [`supabase/schema.sql`](supabase/schema.sql), and run it once.
+2. Open the **SQL Editor**, paste the entire contents of [`supabase/schema.sql`](supabase/schema.sql), and run it. You can run the same file again later if you need to refresh the Cloud Sync setup.
 3. Open **Project Settings → API**. Copy the **Project URL** and the **anon public** key.
 4. In Strategy in Sync, choose **Cloud Sync**, paste those values (Show / Hide keeps them masked), and click **Test Connection**.
 5. Sign up with a display name, email, and a password of at least 8 characters. The first person who creates a workspace becomes **Super User**.
 6. Open **Settings → Team & Roles** and click **Copy Invite Link**. Send that 1-click link to your partner or team. Teammates who open it get the connection details and Invite Code filled in, then join as a **Standard Employee**. You can also copy the Invite Code alone.
-7. If this Cloud Sync project was created earlier, paste `supabase/schema.sql` into the SQL editor again so workspace rename, display-name updates, invite-code protection, and safer workspace saves are added.
+7. If this Cloud Sync project was created earlier, paste `supabase/schema.sql` into the SQL editor again so workspace rename, display-name updates, invite-code protection, and safer workspace saves are added. Running the file again is safe.
 
 Optional: copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` if you want those values prefilled. You can also paste them in the UI.
 
@@ -122,7 +122,7 @@ Live Cloud Sync and Self-Hosted modes enforce four roles:
 | --- | --- |
 | **Standard Employee** | Own checklists, notes, and events; view team calendar and Knowledge; request PTO and shift swaps; claim Overflow; ask for help; post in Social; edit Knowledge pages |
 | **Manager** | Everything above, plus approve PTO and swaps, set Update Due and Deadline dates, delegate work, archive items, customize calendar defaults, and close Employee of the Month voting |
-| **Admin** | Everything above, plus invite or remove members, assign roles up to Manager, rename teams, set session timeout, and take part in dual-manager permanent Purge |
+| **Admin** | Everything above, plus invite or remove members, assign roles up to Manager, rename Calendar & Work Groups, set session timeout, and take part in dual-manager permanent Purge |
 | **Super User** | Full ownership: promote or demote Admins, manage sync settings, export full backups, rename the workspace, and override workspace policies |
 
 **Settings → Team & Roles** is the control room for live workspaces:
@@ -131,6 +131,7 @@ Live Cloud Sync and Self-Hosted modes enforce four roles:
 - Edit your **Display Name**. Anyone can update theirs here or in a People Profile.
 - Copy the Invite Code or the 1-click **Copy Invite Link**.
 - Review members and assign roles you are allowed to grant.
+- Rename **Calendar & Work Groups**. Those names become the filter pills on Calendar, Schedule, and Active Work.
 
 **Super User `Start Fresh (Clear Workspace Data)`** lives in **Settings → Storage & Sync**. It uses a multi-step confirmation: review the workspace and backend, check the understanding box, type `CLEAR WORKSPACE`, then confirm. Sample and test items are cleared. The account, members, roles, and Invite Code stay intact.
 
@@ -156,6 +157,14 @@ Reminders can stay **Private (Only Me)** or be **Shared** with the workspace. Du
 ### People Profiles & Schedule → Team Availability
 
 Click a teammate’s name to open a **People Profile** with role, team, time zone, local time, weekly hours, upcoming PTO, and a short bio. **Schedule → Team Availability** shows who is working, off shift, or on approved PTO for the week, so coverage stays readable at a glance.
+
+### Default Startup Page
+
+**Settings → Appearance → Default Startup Page** chooses which tab opens when you launch Strategy in Sync. **Checklists** is the default. Choose **Last open page** (Remember Last Page) to reopen on the tab you last used, or pick Calendar, Schedule, Active Work, and the other main tabs.
+
+### Calendar & Work Groups
+
+**Settings → Team & Roles → Calendar & Work Groups** lets Admins rename the groups that appear as filter pills on Calendar, Schedule, and Active Work. Labels can match a team, a family, or a personal setup. The last group stays **Everyone / All**.
 
 ---
 
@@ -211,17 +220,17 @@ On a phone, Month view uses a compact day grid with color dots and a selected-da
 
 *Mobile Month: compact day squares with color dots, Thursday December 24 selected, and the day’s agenda starting underneath.*
 
-**Schedule** is the input hub. Sub-tabs cover `Schedule Sheet`, `Team Availability`, `PTO & Leave`, `Shift Swaps`, and `Approvals`.
+**Schedule** is the input hub. Sub-tabs cover `Events & Tasks`, `Team Availability`, `PTO & Leave`, `Shift Swaps`, and `Approvals`.
 
-- **Schedule Sheet** is the spreadsheet-style list of events, holidays, leave, and tasks, with `+ Add row` and `More ▾` menus
+- **Events & Tasks** is the spreadsheet-style list of events, holidays, leave, and tasks, with `+ Add Event / Task` and `More ▾` menus
 - **Team Availability** shows weekly hours, time zones, and PTO, and is where you add or edit schedule patterns
 - **PTO & Leave** handles requests and coverage notes
 - **+ Post Shift** posts a shift as **Cover**, **Swap**, or **Cover or Swap**
 - **Approvals** is the manager queue for pending leave and shift offers, with dual-employee overtime / pay-policy guardrails before a swap or cover is finalized
 
-![Schedule Sheet in dark mode with More menus on each row](docs/screenshots/schedule-sheet-dark.png)
+![Events & Tasks in dark mode with More menus on each row](docs/screenshots/schedule-sheet-dark.png)
 
-*Schedule Sheet, dark mode: leave and events in a spreadsheet-style grid, with labeled `More ▾` actions on every row.*
+*Events & Tasks, dark mode: leave and events in a spreadsheet-style grid, with labeled `More ▾` actions on every row.*
 
 ![Approvals queue showing Cover and Swap overtime guardrails](docs/screenshots/shift-swap-overtime-approvals.png)
 
@@ -303,14 +312,14 @@ On a phone, the main tabs collapse to a thumb-friendly bottom bar, with Ask for 
 | Modes | Simple Mode by default; Power-User / Manager Mode for extra fields |
 | Checklists | Live sync from Active Work, Overflow, Ask for Help, mentions, Social RSVPs, and timed reminders; staged Save / Undo; rollover |
 | Calendar | Month / Week / Day, jump picker, presets, recurring schedules and reminders, Social Events opt-in, compact mobile Month + agenda |
-| Schedule | Sheet, Team Availability, PTO & Leave, Cover / Swap posting, Approvals with overtime checks, people profiles |
+| Schedule | Events & Tasks, Team Availability, PTO & Leave, Cover / Swap posting, Approvals with overtime checks, people profiles |
 | Active Work | Priority board, dates, Update Needed, Knowledge Guides, notes, `@mentions`, Delegate |
 | Overflow & Help | Bounties, attached guides, Needs Documentation close-out, points |
 | Knowledge | Full-page reader and block editor, Ctrl+V screenshots, TOC, version diffs, rollback, archive |
 | Social | Leaderboard, Gift Points, hobby clubs, events and RSVPs, shout-outs, confidential EOM voting |
 | Notifications | Header Bell drawer, reminder alerts, and per-category Settings preferences |
 | Archive | Restore, export, dual-manager permanent delete, including Knowledge pages |
-| Settings | Design style, theme, accent, Install App, storage, Team & Roles, session, workspace mode, notifications, Demo All-Access |
+| Settings | Design style, Default Startup Page, theme, accent, Install App, storage, Team & Roles, Calendar & Work Groups, session, workspace mode, notifications, Demo All-Access |
 
 In **Local / Demo Mode**, session, theme, design style, events, leave, swaps, tasks, checklists, knowledge, social posts, points, notifications, reminders, and archive persist in this browser’s `localStorage`. **Cloud Sync** and **Self-Hosted / LAN** keep a live shared copy. **Shared Folder / Backup** moves a validated JSON workspace copy between devices.
 

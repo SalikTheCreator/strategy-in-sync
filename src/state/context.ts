@@ -36,6 +36,7 @@ import type {
   Theme,
   AccentId,
   DesignId,
+  StartupTab,
   WorkspaceMode,
   SyncConnection,
   WorkspaceMember,
@@ -56,13 +57,17 @@ export type AppContextValue = {
   toggleTheme: () => void
   setAccent: (accent: AccentId) => void
   setDesign: (design: DesignId) => void
+  setStartupTab: (tab: StartupTab) => void
   setMode: (mode: WorkspaceMode) => void
   setStorageMode: (mode: StorageMode) => void
   setSessionTimeout: (timeout: SessionTimeoutId) => void
   setDemoAllAccess: (enabled: boolean) => void
   connection: SyncConnection
   members: WorkspaceMember[]
-  setConnectionField: (key: 'supabaseUrl' | 'supabaseAnonKey' | 'serverUrl' | 'workspaceName', value: string) => void
+  setConnectionField: (
+    key: 'supabaseUrl' | 'supabaseAnonKey' | 'serverUrl' | 'workspaceName' | 'inviteCode',
+    value: string,
+  ) => void
   testConnection: () => Promise<boolean>
   liveSignUp: (input: {
     email: string
@@ -71,7 +76,12 @@ export type AppContextValue = {
     workspaceName?: string
     inviteCode?: string
   }) => Promise<void>
-  liveSignIn: (email: string, password: string, displayName?: string) => Promise<void>
+  liveSignIn: (
+    email: string,
+    password: string,
+    displayName?: string,
+    extras?: { workspaceName?: string; inviteCode?: string },
+  ) => Promise<void>
   inviteWelcome: boolean
   prefillInviteCode: string
   workspaceLabel: string

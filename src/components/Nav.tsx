@@ -59,7 +59,7 @@ export function MainTabs() {
 }
 
 export function BottomTabs() {
-  const { state, persona, setMainTab } = useApp()
+  const { state, persona, setMainTab, signOut } = useApp()
   const [moreOpen, setMoreOpen] = useState(false)
   const moreActive = MORE_TAB_IDS.has(state.mainTab)
   const workspace = persona?.workspace ?? 'team'
@@ -141,6 +141,16 @@ export function BottomTabs() {
                 </button>
               ))}
             </div>
+            <button
+              className="btn secondary more-sheet-signout"
+              type="button"
+              onClick={() => {
+                setMoreOpen(false)
+                signOut()
+              }}
+            >
+              Sign Out / Switch Account
+            </button>
           </div>
         </div>
       ) : null}

@@ -58,7 +58,12 @@ export type SyncAdapter = {
     workspaceName?: string
     inviteCode?: string
   }) => Promise<AuthResult>
-  signIn?: (email: string, password: string, displayName?: string) => Promise<AuthResult>
+  signIn?: (
+    email: string,
+    password: string,
+    displayName?: string,
+    extras?: { workspaceName?: string; inviteCode?: string },
+  ) => Promise<AuthResult>
   signOut?: (token: string) => Promise<void>
   me?: (token: string) => Promise<{ user: AuthUser; workspaces: WorkspaceInfo[] }>
   createWorkspace?: (token: string, name: string, displayName: string, email: string) => Promise<WorkspaceInfo>

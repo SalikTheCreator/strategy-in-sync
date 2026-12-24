@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { ENTRY_TYPES, EVENT_CATEGORIES, EVENT_SCOPES, FAMILY_SCOPES, PRIORITIES } from '../data'
+import { ENTRY_TYPES, EVENT_CATEGORIES, EVENT_SCOPES, FAMILY_SCOPES, PRIORITIES, scopeLabel } from '../data'
+import { useApp } from '../state/context'
 import type { EntryType, EventDraft, EventScope, EventVisibility, Priority, SisEvent } from '../types'
 import { Modal } from './Modal'
 
@@ -43,6 +44,7 @@ export function EventEditor({
   onSave: (draft: EventDraft) => void
   onClose: () => void
 }) {
+  const { state } = useApp()
   const scopes = family ? FAMILY_SCOPES : EVENT_SCOPES
   const [draft, setDraft] = useState<EventDraft>(
     initial
@@ -183,7 +185,7 @@ export function EventEditor({
                       scope.id === 'customer-care')
                   }
                 >
-                  {scope.label}
+                  {scopeLabel(scope.id, state.teamLabels)}
                 </option>
               ))}
             </select>

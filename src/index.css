@@ -119,6 +119,8 @@ html,
 body,
 #root {
   min-height: 100%;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 html {
@@ -263,6 +265,11 @@ p {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.brand-copy {
+  min-width: 0;
 }
 
 .brand-mark {
@@ -281,11 +288,18 @@ p {
 .brand-copy strong {
   display: block;
   font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .brand-copy span {
+  display: block;
   color: var(--muted);
   font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .login-layout {
@@ -582,6 +596,9 @@ button:focus-visible {
   justify-content: space-between;
   gap: 16px;
   padding: 10px 16px 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .header-lead {
@@ -589,6 +606,30 @@ button:focus-visible {
   align-items: center;
   gap: 14px;
   min-width: 0;
+}
+
+.header-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sync-dot {
+  display: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex: 0 0 auto;
+}
+
+.sync-dot.live {
+  background: var(--ok);
+}
+
+.account-short {
+  display: none;
 }
 
 .welcome h1 {
@@ -615,6 +656,7 @@ button:focus-visible {
   gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  min-width: 0;
 }
 
 .mode-toggle {
@@ -652,6 +694,7 @@ button:focus-visible {
   right: 0;
   top: calc(100% + 8px);
   width: 220px;
+  max-width: calc(100vw - 16px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -1313,21 +1356,6 @@ th {
 }
 
 @media (max-width: 760px) {
-  .header {
-    padding: 8px 12px 6px;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .header-lead {
-    gap: 10px;
-  }
-
-  .brand-copy span {
-    display: block;
-  }
-
   .welcome h1 {
     font-size: 18px;
   }
@@ -1336,16 +1364,6 @@ th {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .header-actions {
-    width: 100%;
-    justify-content: flex-start;
-    flex-wrap: nowrap;
-  }
-
-  .sync-status {
-    margin-right: auto;
   }
 
   .mode-toggle button {
@@ -1359,10 +1377,6 @@ th {
 
   .mode-short {
     display: inline;
-  }
-
-  .header-settings {
-    display: none;
   }
 
   .account-menu .btn.secondary {
@@ -1519,11 +1533,16 @@ th {
     padding: 13px 14px;
   }
 
-    .more-sheet-list button[aria-current='page'] {
+  .more-sheet-list button[aria-current='page'] {
     background: var(--accent-soft);
     color: var(--accent);
     border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
     font-weight: 700;
+  }
+
+  .more-sheet-signout {
+    width: 100%;
+    margin-top: 12px;
   }
 }
 
@@ -2220,6 +2239,7 @@ th {
   right: 0;
   bottom: 0;
   width: min(420px, 100%);
+  max-width: calc(100vw - 16px);
   z-index: 31;
   background: var(--surface);
   color: var(--text);
@@ -3949,5 +3969,140 @@ th {
 
   [data-design='bunny'] .bunny-charm-row {
     margin-left: 4px;
+  }
+}
+
+.settings-signout {
+  margin-top: 12px;
+}
+
+@media (max-width: 767px) {
+  .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand tools'
+      'welcome mode';
+    align-items: center;
+    gap: 8px 10px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 8px 12px 6px;
+    box-sizing: border-box;
+  }
+
+  .header-lead {
+    display: contents;
+  }
+
+  .brand {
+    grid-area: brand;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .brand .bunny-charm,
+  [data-design='bunny'] .brand .bunny-charm {
+    display: none;
+  }
+
+  .brand-copy {
+    min-width: 0;
+  }
+
+  .brand-copy strong {
+    display: none;
+  }
+
+  .brand-copy span {
+    display: block;
+    max-width: 100%;
+  }
+
+  .welcome {
+    grid-area: welcome;
+    min-width: 0;
+  }
+
+  .welcome h1 {
+    white-space: normal;
+  }
+
+  .greeting-name {
+    white-space: nowrap;
+  }
+
+  .welcome p {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+
+  .header-mode {
+    grid-area: mode;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .header-actions {
+    grid-area: tools;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .header-install,
+  .header-actions .install-app,
+  .header-actions .btn.header-install {
+    display: none;
+  }
+
+  .header-settings {
+    display: grid;
+    flex: 0 0 auto;
+  }
+
+  .account-full {
+    display: none;
+  }
+
+  .account-short {
+    display: inline;
+  }
+
+  .account-menu .btn.secondary {
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .account-pop,
+  .notify-drawer {
+    right: 0;
+    max-width: calc(100vw - 16px);
+  }
+
+  .page,
+  .panel,
+  .settings-grid,
+  .item-card,
+  .subtabs,
+  .filter-bar,
+  .cal-grid,
+  .week-grid {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .sync-status {
+    display: none;
+  }
+
+  .sync-dot {
+    display: inline-block;
   }
 }

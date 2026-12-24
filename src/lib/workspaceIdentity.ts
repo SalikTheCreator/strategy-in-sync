@@ -12,9 +12,12 @@ export function resolvedWorkspaceName(input: {
   workspaceData?: Pick<WorkspaceData, 'workspaceName'> | null
 }): string {
   if (input.persona?.workspace === 'family') return 'Rivera Household'
-  const stored = input.workspaceData?.workspaceName?.trim() || input.connection?.workspaceName?.trim() || ''
-  if (isDemoStorage(input.storageMode)) return stored || COMPANY
-  return stored || 'Workspace'
+  const dataName = input.workspaceData?.workspaceName?.trim() || ''
+  const connectionName = input.connection?.workspaceName?.trim() || ''
+  if (isDemoStorage(input.storageMode)) return dataName || connectionName || COMPANY
+  if (dataName) return dataName
+  if (connectionName && connectionName !== COMPANY) return connectionName
+  return 'Workspace'
 }
 
 export function firstNameFrom(displayName: string): string {

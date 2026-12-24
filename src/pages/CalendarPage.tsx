@@ -315,7 +315,7 @@ export function CalendarPage() {
               aria-pressed={enabledTeams[team.id]}
               onClick={() => setEnabledTeams((current) => ({ ...current, [team.id]: !current[team.id] }))}
             >
-              {team.label}
+              {teamLabel(team.id, state.teamLabels)}
             </button>
           ))}
         </div>
@@ -593,7 +593,7 @@ export function CalendarPage() {
                   <span className={`badge ${event.priority.toLowerCase()}`}>{event.priority}</span>
                 </div>
                 <p className="muted">
-                  {formatClock(event.startTime)}–{formatClock(event.endTime)} · {scopeLabel(event.scope)}
+                  {formatClock(event.startTime)}–{formatClock(event.endTime)} · {scopeLabel(event.scope, state.teamLabels)}
                 </p>
               </button>
             ))}
@@ -695,7 +695,7 @@ export function CalendarPage() {
               <span className={`leave inline ${leaveClass(entry.status)}`}>{leaveLabel(entry.status)} Leave</span>
               <h3 style={{ marginTop: 8 }}>{entry.person}</h3>
               <p className="muted">
-                {entry.note} · {teamLabel(entry.team)}
+                {entry.note} · {teamLabel(entry.team, state.teamLabels)}
               </p>
             </button>
           ))}
@@ -763,7 +763,7 @@ export function CalendarPage() {
                   <span className={`badge ${event.priority.toLowerCase()}`}>{event.priority}</span>
                 </div>
                 <p className="muted">
-                  {formatClock(event.startTime)}–{formatClock(event.endTime)} · {scopeLabel(event.scope)}
+                  {formatClock(event.startTime)}–{formatClock(event.endTime)} · {scopeLabel(event.scope, state.teamLabels)}
                 </p>
                 <div className="badge-row">
                   <span className="tag">{event.entryType}</span>
@@ -836,7 +836,7 @@ export function CalendarPage() {
             <VisibilityMark event={detail.event} />
           </div>
           <p className="muted" style={{ marginTop: 10 }}>
-            {scopeLabel(detail.event.scope)} · {detail.event.owner}
+            {scopeLabel(detail.event.scope, state.teamLabels)} · {detail.event.owner}
           </p>
           <div className="pill-row" style={{ marginTop: 14 }}>
             <button
@@ -861,7 +861,7 @@ export function CalendarPage() {
           <p className="muted">
             {detail.leave.start}
             {detail.leave.end !== detail.leave.start ? ` → ${detail.leave.end}` : ''} ·{' '}
-            {family ? 'Household' : teamLabel(detail.leave.team)}
+            {family ? 'Household' : teamLabel(detail.leave.team, state.teamLabels)}
           </p>
           <p style={{ marginTop: 8 }}>
             <span className={`leave inline ${leaveClass(detail.leave.status)}`}>{leaveLabel(detail.leave.status)}</span>

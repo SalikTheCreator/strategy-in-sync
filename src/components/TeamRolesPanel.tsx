@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { TEAMS } from '../data'
 import { buildInviteLink } from '../lib/inviteLink'
 import { assignableRoles, ROLE_LABELS } from '../lib/permissions'
@@ -32,6 +32,14 @@ export function TeamRolesPanel() {
   const [workspaceDraft, setWorkspaceDraft] = useState(workspaceLabel)
   const [displayDraft, setDisplayDraft] = useState(state.session?.displayName ?? '')
   const [renameError, setRenameError] = useState('')
+
+  useEffect(() => {
+    setWorkspaceDraft(workspaceLabel)
+  }, [workspaceLabel])
+
+  useEffect(() => {
+    setDisplayDraft(state.session?.displayName ?? '')
+  }, [state.session?.displayName])
   const preview = state.storageMode === 'device' || state.storageMode === 'shared-folder'
   const visible = preview || can('canInviteMembers') || can('canAssignRoles')
   const rows = preview ? DEMO_MEMBERS : members
@@ -188,12 +196,15 @@ export function TeamRolesPanel() {
 
       {can('canConfigureTeams') || preview ? (
         <div className="item-card">
-          <h3>Team names</h3>
-          <p className="muted">Admins can rename the workspace teams shown on Calendar and Schedule.</p>
+          <h3>Calendar & Work Groups</h3>
+          <p className="muted">
+            Rename these groups to fit your team, family, or life—they become the filter pills on Calendar, Schedule, and
+            Active Work.
+          </p>
           <div className="stack">
-            {TEAMS.map((team) => (
+            {TEAMS.map((team, index) => (
               <div key={team.id} className="field">
-                <label htmlFor={`team-${team.id}`}>{team.label}</label>
+                <label htmlFor={`team-${team.id}`}>{index === TEAMS.length - 1 ? 'Everyone / All' : `Group ${index + 1}`}</label>
                 <input
                   id={`team-${team.id}`}
                   value={state.teamLabels[team.id] ?? team.label}

@@ -25,8 +25,10 @@ export function ConnectPanel({ variant }: { variant: 'login' | 'settings' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
-  const [workspaceName, setWorkspaceName] = useState(state.storageMode === 'device' ? 'Northstar Ops' : '')
-  const [inviteCode, setInviteCode] = useState(prefillInviteCode)
+  const [workspaceName, setWorkspaceName] = useState(
+    state.storageMode === 'device' ? 'Northstar Ops' : connection.workspaceName === 'Northstar Ops' ? '' : connection.workspaceName,
+  )
+  const [inviteCode, setInviteCode] = useState(prefillInviteCode || connection.inviteCode)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -181,7 +183,11 @@ export function ConnectPanel({ variant }: { variant: 'login' | 'settings' }) {
               <input
                 id={`${variant}-invite`}
                 value={inviteCode}
-                onChange={(event) => setInviteCode(event.target.value.toUpperCase())}
+                onChange={(event) => {
+                  const next = event.target.value.toUpperCase()
+                  setInviteCode(next)
+                  setConnectionField('inviteCode', next)
+                }}
                 placeholder="Join an existing workspace"
               />
             </div>
@@ -206,7 +212,10 @@ export function ConnectPanel({ variant }: { variant: 'login' | 'settings' }) {
               disabled={Boolean(busy)}
               onClick={() =>
                 void run('Signing in…', async () => {
-                  await liveSignIn(email, password, displayName)
+                  await liveSignIn(email, password, displayName, {
+                    workspaceName: workspaceName.trim(),
+                    inviteCode: inviteCode.trim(),
+                  })
                 })
               }
             >
