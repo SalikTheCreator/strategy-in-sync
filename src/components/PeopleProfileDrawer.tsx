@@ -58,7 +58,7 @@ export function PeopleProfileDrawer() {
           <div>
             <h3>{profile.name}</h3>
             <p className="muted">
-              <span className="pill">{ROLE_LABELS[profile.role]}</span> · {teamLabel(profile.team)}
+              <span className="pill">{ROLE_LABELS[profile.role]}</span> · {teamLabel(profile.team, state.teamLabels)}
             </p>
           </div>
           <button className="icon-btn" type="button" aria-label="Close" onClick={closeProfile}>
@@ -134,7 +134,7 @@ export function PeopleProfileDrawer() {
 }
 
 function ProfileEditor({ profile, onSave }: { profile: PeopleProfile; onSave: (profile: PeopleProfile) => void }) {
-  const { updateDisplayName } = useApp()
+  const { state, updateDisplayName } = useApp()
   const [draft, setDraft] = useState(profile)
   const [displayName, setDisplayName] = useState(profile.name)
   return (
@@ -166,7 +166,7 @@ function ProfileEditor({ profile, onSave }: { profile: PeopleProfile; onSave: (p
         <select id="profile-team" value={draft.team} onChange={(event) => setDraft({ ...draft, team: event.target.value as TeamId })}>
           {TEAMS.map((team) => (
             <option key={team.id} value={team.id}>
-              {team.label}
+              {teamLabel(team.id, state.teamLabels)}
             </option>
           ))}
         </select>

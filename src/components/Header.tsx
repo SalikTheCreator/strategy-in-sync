@@ -10,9 +10,22 @@ export function Header() {
   const { state, persona, now, setMode, setMainTab, signOut, signInPersona, connection, workspaceLabel } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
   const signedInAt = state.session?.signedInAt ?? now
-  const firstName = state.session?.firstName ?? persona?.firstName ?? 'there'
   const displayName = state.session?.displayName ?? persona?.name ?? 'Account'
+  const greetingName = displayName.trim() || persona?.firstName || 'there'
+  const accountShort = persona?.firstName || displayName.trim().split(/\s+/)[0] || 'Account'
+  const greeting = greetingFor(new Date(now), greetingName)
   const workspace = workspaceLabel
+  const syncText =
+    state.storageMode === 'cloud' || state.storageMode === 'local-network'
+      ? connection.status === 'live'
+        ? 'Live sync'
+        : connection.status === 'saving'
+          ? 'Saving…'
+          : connection.status === 'error'
+            ? 'Sync error'
+            : 'Connecting…'
+      : syncedLabel(signedInAt, now)
+  const syncOk = state.storageMode !== 'cloud' && state.storageMode !== 'local-network' ? true : connection.status === 'live'
 
   return (
     <header className="header">
@@ -26,7 +39,10 @@ export function Header() {
           </div>
         </div>
         <div className="welcome">
-          <h1>{greetingFor(new Date(now), firstName)}</h1>
+          <h1>
+            {greeting.slice(0, greeting.length - greetingName.length)}
+            <span className="greeting-name">{greetingName}</span>
+          </h1>
           <p>
             {formatDayLabel(new Date(now))}
             {persona ? ` · ${persona.roleLabel}` : ''}
@@ -34,18 +50,9 @@ export function Header() {
         </div>
       </div>
 
-      <div className="header-actions">
-        <span className={`sync-status ${connection.status === 'live' ? 'live' : ''}`}>
-          {state.storageMode === 'cloud' || state.storageMode === 'local-network'
-            ? connection.status === 'live'
-              ? 'Live sync'
-              : connection.status === 'saving'
-                ? 'Saving…'
-                : connection.status === 'error'
-                  ? 'Sync error'
-                  : 'Connecting…'
-            : syncedLabel(signedInAt, now)}
-        </span>
+      <div className="header-mode">
+        <span className={`sync-status ${syncOk ? 'live' : ''}`}>{syncText}</span>
+        <span className={`sync-dot ${syncOk ? 'live' : ''}`} title={syncText} aria-hidden="true" />
         <div className="mode-toggle" role="group" aria-label="Workspace mode">
           <button type="button" aria-pressed={state.mode === 'simple'} onClick={() => setMode('simple')}>
             <span className="mode-full">Simple Mode</span>
@@ -56,6 +63,9 @@ export function Header() {
             <span className="mode-short">Power</span>
           </button>
         </div>
+      </div>
+
+      <div className="header-actions">
         <InstallAppControl variant="header" />
         <NotificationCenter />
         <button
@@ -68,7 +78,8 @@ export function Header() {
         </button>
         <div className="account-menu">
           <button className="btn secondary" type="button" onClick={() => setMenuOpen((open) => !open)}>
-            {displayName}
+            <span className="account-full">{displayName}</span>
+            <span className="account-short">{accountShort}</span>
           </button>
           {menuOpen ? (
             <div className="account-pop">

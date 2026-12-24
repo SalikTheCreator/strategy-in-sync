@@ -1,6 +1,16 @@
 export type Theme = 'light' | 'dark'
 export type AccentId = 'forest' | 'slate' | 'charcoal'
 export type DesignId = 'classic' | 'compact' | 'studio' | 'bunny'
+export type StartupTab =
+  | 'checklists'
+  | 'calendar'
+  | 'schedule'
+  | 'work'
+  | 'help'
+  | 'overflow'
+  | 'knowledge'
+  | 'social'
+  | 'last'
 export type WorkspaceMode = 'simple' | 'power'
 export type StorageMode = 'device' | 'cloud' | 'local-network' | 'shared-folder'
 export type SessionTimeoutId = '15m' | '8h' | '7d' | '30d'
@@ -834,6 +844,7 @@ export type PersistedState = {
   theme: Theme
   accent: AccentId
   design: DesignId
+  startupTab: StartupTab
   storageMode: StorageMode
   sessionTimeout: SessionTimeoutId
   mode: WorkspaceMode

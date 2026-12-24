@@ -312,5 +312,16 @@ grant execute on function public.workspace_invite_code(uuid) to authenticated;
 grant execute on function public.is_workspace_member(uuid) to authenticated;
 grant execute on function public.workspace_role(uuid) to authenticated;
 
-alter publication supabase_realtime add table public.workspace_state;
-alter publication supabase_realtime add table public.workspace_members;
+do $$
+begin
+  alter publication supabase_realtime add table public.workspace_state;
+exception
+  when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.workspace_members;
+exception
+  when duplicate_object then null;
+end $$;

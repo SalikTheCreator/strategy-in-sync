@@ -90,6 +90,7 @@ function TaskForm({
   onClose: () => void
   submitLabel: string
 }) {
+  const { state } = useApp()
   const categories = family ? FAMILY_CHECKLIST_CATEGORIES : CHECKLIST_CATEGORIES
   return (
     <form
@@ -218,7 +219,7 @@ function TaskForm({
             >
               {TEAMS.map((team) => (
                 <option key={team.id} value={team.id}>
-                  {team.label}
+                  {teamLabel(team.id, state.teamLabels)}
                 </option>
               ))}
             </select>
@@ -455,7 +456,7 @@ export function ActiveWorkPage() {
             <option value="all">All teams</option>
             {TEAMS.map((team) => (
               <option key={team.id} value={team.id}>
-                {team.label}
+                {teamLabel(team.id, state.teamLabels)}
               </option>
             ))}
           </select>
@@ -480,7 +481,7 @@ export function ActiveWorkPage() {
                 <p className="blocked-callout">Blocked: {task.blockedReason}</p>
               ) : null}
               <p className="muted">
-                {STATUS_LABEL[task.status]} · {task.category} · {family ? 'Household' : teamLabel(task.team)} ·{' '}
+                {STATUS_LABEL[task.status]} · {task.category} · {family ? 'Household' : teamLabel(task.team, state.teamLabels)} ·{' '}
                 {task.reportingManager}
               </p>
               <WorkDatePills item={task} today={today} />
@@ -610,7 +611,7 @@ export function ActiveWorkPage() {
           ) : null}
           <p style={{ marginTop: 10 }}>{detail.description || 'No description yet.'}</p>
           <p className="muted" style={{ marginTop: 8 }}>
-            {family ? 'Household' : teamLabel(detail.team)} · Reports to {detail.reportingManager}
+            {family ? 'Household' : teamLabel(detail.team, state.teamLabels)} · Reports to {detail.reportingManager}
           </p>
           <WorkDatePills item={detail} today={today} />
           <KnowledgeChips

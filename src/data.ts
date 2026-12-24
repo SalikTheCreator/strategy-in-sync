@@ -271,7 +271,7 @@ export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = 
   ],
   calendar: [],
   schedule: [
-    { id: 'sheet', label: 'Schedule Sheet' },
+    { id: 'sheet', label: 'Events & Tasks' },
     { id: 'availability', label: 'Team Availability' },
     { id: 'pto', label: 'PTO & Leave' },
     { id: 'swaps', label: 'Shift Swaps' },
@@ -329,7 +329,7 @@ export const SUB_TABS: Record<string, { id: string; label: string }[]> = {
   ],
   calendar: [],
   schedule: [
-    { id: 'sheet', label: 'Schedule Sheet' },
+    { id: 'sheet', label: 'Events & Tasks' },
     { id: 'availability', label: 'Team Availability' },
     { id: 'pto', label: 'PTO & Leave' },
     { id: 'swaps', label: 'Shift Swaps' },
@@ -978,12 +978,34 @@ export function timeoutById(id: string): SessionTimeoutOption {
   return SESSION_TIMEOUTS.find((option) => option.id === id) ?? SESSION_TIMEOUTS[2]
 }
 
-export function teamLabel(id: TeamId): string {
-  return TEAMS.find((team) => team.id === id)?.label ?? id
+const LEGACY_TEAM_IDS: Record<string, TeamId> = {
+  timeclock: 'timekeeping',
 }
 
-export function scopeLabel(id: EventScope): string {
-  return [...EVENT_SCOPES, ...FAMILY_SCOPES].find((scope) => scope.id === id)?.label ?? id
+export function canonicalTeamId(id: string): string {
+  return LEGACY_TEAM_IDS[id] ?? id
+}
+
+export function canonicalScope(id: string): string {
+  if (id === 'operations' || id === 'payroll' || id === 'customer-care' || id === 'private' || id === 'household') {
+    return id
+  }
+  return canonicalTeamId(id)
+}
+
+export function teamLabel(id: string, labels: Record<string, string> = {}): string {
+  const canonical = canonicalTeamId(id)
+  const custom = labels[canonical]?.trim() || labels[id]?.trim()
+  if (custom) return custom
+  return TEAMS.find((team) => team.id === canonical)?.label ?? id
+}
+
+export function scopeLabel(id: string, labels: Record<string, string> = {}): string {
+  const canonical = canonicalScope(id)
+  if (TEAMS.some((team) => team.id === canonical) || LEGACY_TEAM_IDS[id]) {
+    return teamLabel(canonical, labels)
+  }
+  return [...EVENT_SCOPES, ...FAMILY_SCOPES].find((scope) => scope.id === canonical)?.label ?? id
 }
 
 export function entryTypeFor(category: EventCategory, title = ''): EntryType {

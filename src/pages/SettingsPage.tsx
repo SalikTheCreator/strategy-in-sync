@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BunnyCharmRow } from '../components/BunnyMarks'
 import { ClearWorkspaceModal } from '../components/ClearWorkspaceModal'
 import { ConnectPanel } from '../components/ConnectPanel'
 import { InstallAppControl } from '../components/InstallAppControl'
 import { TeamRolesPanel } from '../components/TeamRolesPanel'
 import { ACCENT_PRESETS, SESSION_TIMEOUTS } from '../data'
+import { STARTUP_TAB_OPTIONS } from '../lib/startupTab'
 import { isLiveSyncMode } from '../lib/permissions'
 import {
   NOTIFICATION_CATEGORIES,
@@ -51,6 +52,7 @@ export function SettingsPage() {
     setTheme,
     setAccent,
     setDesign,
+    setStartupTab,
     setMode,
     setDemoAllAccess,
     notificationPrefs,
@@ -58,6 +60,7 @@ export function SettingsPage() {
     workspaceLabel,
     canClearWorkspace,
     updateDisplayName,
+    signOut,
   } = useApp()
   const sub = state.subTabs.settings ?? 'storage'
   const sessionLocked = !can('canEditSessionPolicy')
@@ -69,6 +72,10 @@ export function SettingsPage() {
   const [displayNameDraft, setDisplayNameDraft] = useState(state.session?.displayName ?? persona?.name ?? '')
   const [displayBusy, setDisplayBusy] = useState(false)
   const [displayError, setDisplayError] = useState('')
+
+  useEffect(() => {
+    setDisplayNameDraft(state.session?.displayName ?? persona?.name ?? '')
+  }, [persona?.name, state.session?.displayName])
 
   return (
     <section className="panel">
@@ -209,6 +216,26 @@ export function SettingsPage() {
                   {state.design === id ? <span className="design-check">✓</span> : null}
                 </button>
               ))}
+            </div>
+          </div>
+          <div>
+            <h3 className="settings-heading">Default Startup Page</h3>
+            <p className="muted" style={{ marginBottom: 8 }}>
+              Choose which tab opens when you launch Strategy in Sync.
+            </p>
+            <div className="field">
+              <label htmlFor="startup-tab">Default Startup Page</label>
+              <select
+                id="startup-tab"
+                value={state.startupTab ?? 'checklists'}
+                onChange={(event) => setStartupTab(event.target.value as typeof state.startupTab)}
+              >
+                {STARTUP_TAB_OPTIONS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
           <div>
@@ -415,6 +442,14 @@ export function SettingsPage() {
           </div>
         </div>
       ) : null}
+
+      <div className="item-card settings-signout">
+        <h3>Account</h3>
+        <p className="muted">Sign out or switch to another account on this device.</p>
+        <button className="btn secondary" type="button" onClick={() => signOut()}>
+          Sign Out / Switch Account
+        </button>
+      </div>
     </section>
   )
 }

@@ -113,7 +113,7 @@ export function OverflowPage() {
                 <h3>{task.title}</h3>
               </div>
               <p className="muted">
-                {task.category} · {family ? 'Household' : teamLabel(task.team)} · posted by {task.postedBy}
+                {task.category} · {family ? 'Household' : teamLabel(task.team, state.teamLabels)} · posted by {task.postedBy}
                 {task.claimedBy ? ` · claimed by ${task.claimedBy}` : ''}
               </p>
               {task.bounty ? <span className="bounty-pill">{task.bounty} pt bounty</span> : null}
@@ -208,7 +208,7 @@ export function OverflowPage() {
                   <select id="ov-team" value={draft.team} onChange={(event) => setDraft((current) => ({ ...current, team: event.target.value as TeamId }))}>
                     {TEAMS.map((team) => (
                       <option key={team.id} value={team.id}>
-                        {team.label}
+                        {teamLabel(team.id, state.teamLabels)}
                       </option>
                     ))}
                   </select>
