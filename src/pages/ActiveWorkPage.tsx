@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
+import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
+import { DateFields } from '../components/DateFields'
+import { DelegateModal } from '../components/DelegateModal'
+import { KnowledgeChips } from '../components/KnowledgeChips'
 import { Modal } from '../components/Modal'
+import { NotePreview, NotesPanel } from '../components/NotesPanel'
+import { WorkDatePills } from '../components/WorkDates'
 import {
   CHECKLIST_CATEGORIES,
   FAMILY_CHECKLIST_CATEGORIES,
@@ -9,9 +15,11 @@ import {
   TEAMMATES,
   teamLabel,
 } from '../data'
+import { isDemoOverride } from '../lib/permissions'
 import { formatStamp, isoDate } from '../lib/time'
+import { dateDraftFrom, notesOf } from '../lib/workDates'
 import { useApp } from '../state/context'
-import type { Category, LiveTask, Priority, TaskDraft, TaskStatus, TeamId } from '../types'
+import type { Category, KnowledgePage, LiveTask, Priority, TaskDraft, TaskStatus, TeamId, WorkDateDraft } from '../types'
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   active: 'Active',
@@ -39,6 +47,11 @@ function emptyDraft(family: boolean, viewer: string, team: TeamId, today: string
     reportingManager: family ? 'Alex Rivera' : 'Elena Torres',
     team,
     dueDate: today,
+    startDate: today,
+    ongoing: false,
+    updateDueDate: '',
+    updateDueTime: '',
+    knowledgeIds: [],
   }
 }
 
@@ -53,7 +66,8 @@ function draftFromTask(task: LiveTask): TaskDraft {
     assignees: task.assignees,
     reportingManager: task.reportingManager,
     team: task.team,
-    dueDate: task.dueDate,
+    ...dateDraftFrom(task, task.dueDate || ''),
+    knowledgeIds: task.knowledgeIds ?? [],
   }
 }
 
@@ -62,6 +76,7 @@ function TaskForm({
   draft,
   setDraft,
   people,
+  pages,
   onSubmit,
   onClose,
   submitLabel,
@@ -70,6 +85,7 @@ function TaskForm({
   draft: TaskDraft
   setDraft: (next: TaskDraft | ((current: TaskDraft) => TaskDraft)) => void
   people: string[]
+  pages: KnowledgePage[]
   onSubmit: () => void
   onClose: () => void
   submitLabel: string
@@ -208,14 +224,32 @@ function TaskForm({
             </select>
           </div>
         ) : null}
-        <div className="field">
-          <label htmlFor="task-due">Due Date</label>
-          <input
-            id="task-due"
-            type="date"
-            value={draft.dueDate}
-            onChange={(event) => setDraft((current) => ({ ...current, dueDate: event.target.value }))}
-          />
+      </div>
+      <DateFields
+        prefix="task"
+        draft={draft}
+        onChange={(dates) => setDraft((current) => ({ ...current, ...dates }))}
+      />
+      <div className="field">
+        <span className="field-label">Knowledge pages</span>
+        <div className="assignee-picks">
+          {pages.map((page) => (
+            <label key={page.id} className="choice-row">
+              <input
+                type="checkbox"
+                checked={draft.knowledgeIds.includes(page.id)}
+                onChange={() =>
+                  setDraft((current) => ({
+                    ...current,
+                    knowledgeIds: current.knowledgeIds.includes(page.id)
+                      ? current.knowledgeIds.filter((id) => id !== page.id)
+                      : [...current.knowledgeIds, page.id],
+                  }))
+                }
+              />
+              {page.title}
+            </label>
+          ))}
         </div>
       </div>
       <div className="pill-row">
@@ -231,13 +265,16 @@ function TaskForm({
 }
 
 export function ActiveWorkPage() {
-  const { state, persona, now, addTask, updateTask, moveTask, addTaskNote, archiveTask, setSubTab } = useApp()
+  const { state, persona, role, now, can, addTask, updateTask, moveTask, addWorkNote, archiveTask, delegateWork, setSubTab, workFocus, clearWorkFocus } =
+    useApp()
+  const delegateOverride = isDemoOverride(role, 'canDelegateWork', state.demoAllAccess)
   const family = persona?.workspace === 'family'
   const workspace = persona?.workspace ?? 'team'
   const viewer = persona?.name ?? state.session?.displayName ?? ''
   const sub = state.subTabs['active-work'] ?? 'all'
   const today = isoDate(new Date(now))
   const people = family ? ['Alex Rivera', 'Household'] : TEAMMATES.filter((name) => name !== 'Alex Rivera')
+  const pages = state.workspaceData.knowledgePages.filter((page) => page.workspace === workspace)
 
   const [assignedToMe, setAssignedToMe] = useState(state.mode === 'simple')
   const [query, setQuery] = useState('')
@@ -252,6 +289,9 @@ export function ActiveWorkPage() {
   const [draft, setDraft] = useState<TaskDraft>(emptyDraft(family, viewer, persona?.teams[0] ?? 'company', today))
   const [detailId, setDetailId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
+  const [dateId, setDateId] = useState<string | null>(null)
+  const [dateDraft, setDateDraft] = useState<WorkDateDraft>(dateDraftFrom({ id: '', title: '', priority: 'P3' }, today))
+  const [delegateId, setDelegateId] = useState<string | null>(null)
   useEffect(() => {
     if (!menuId) return
     function handleKey(event: KeyboardEvent) {
@@ -271,13 +311,27 @@ export function ActiveWorkPage() {
   }, [menuId])
   const [blockTarget, setBlockTarget] = useState<LiveTask | null>(null)
   const [blockReason, setBlockReason] = useState('')
-  const [noteDraft, setNoteDraft] = useState('')
+  const [focusNote, setFocusNote] = useState(false)
+
+  useEffect(() => {
+    if (workFocus?.kind !== 'task') return
+    setDetailId(workFocus.id)
+    setFocusNote(Boolean(workFocus.note))
+    clearWorkFocus()
+  }, [clearWorkFocus, workFocus])
 
   const tasks = useMemo(() => {
     return state.workspaceData.tasks.filter((task) => task.workspace === workspace)
   }, [state.workspaceData.tasks, workspace])
 
   const detail = tasks.find((task) => task.id === detailId) ?? null
+  const dating = tasks.find((task) => task.id === dateId) ?? null
+  const delegating = tasks.find((task) => task.id === delegateId) ?? null
+
+  function openDates(task: LiveTask) {
+    setDateDraft(dateDraftFrom(task, task.dueDate || today))
+    setDateId(task.id)
+  }
 
   const visible = tasks
     .filter((task) => {
@@ -296,10 +350,12 @@ export function ActiveWorkPage() {
       return true
     })
     .sort((a, b) => {
-      if (sortBy === 'due') return a.dueDate.localeCompare(b.dueDate)
+      const dueA = a.ongoing ? '9999-12-31' : a.dueDate
+      const dueB = b.ongoing ? '9999-12-31' : b.dueDate
+      if (sortBy === 'due') return dueA.localeCompare(dueB)
       if (sortBy === 'manager') return a.reportingManager.localeCompare(b.reportingManager)
       if (sortBy === 'updated') return b.updatedAt - a.updatedAt
-      return a.priority.localeCompare(b.priority) || a.dueDate.localeCompare(b.dueDate)
+      return a.priority.localeCompare(b.priority) || dueA.localeCompare(dueB)
     })
 
   function openEditor(mode: 'add' | 'edit', task?: LiveTask) {
@@ -321,7 +377,9 @@ export function ActiveWorkPage() {
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Active Work</h2>
+          <h2>
+            Active Work <BunnyCharmRow kinds={['bunny', 'kitty']} />
+          </h2>
           <p>
             {family
               ? 'Household tasks with priority, assignees, and a clear blocked reason when something is waiting.'
@@ -404,7 +462,7 @@ export function ActiveWorkPage() {
         ) : null}
         <select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)} aria-label="Sort tasks">
           <option value="priority">Priority (P1 first)</option>
-          <option value="due">Due Date</option>
+          <option value="due">Deadline</option>
           <option value="manager">Reporting Manager</option>
           <option value="updated">Recently Updated</option>
         </select>
@@ -422,9 +480,10 @@ export function ActiveWorkPage() {
                 <p className="blocked-callout">Blocked: {task.blockedReason}</p>
               ) : null}
               <p className="muted">
-                {STATUS_LABEL[task.status]} · {task.category} · {family ? 'Household' : teamLabel(task.team)} · Due {task.dueDate} ·{' '}
+                {STATUS_LABEL[task.status]} · {task.category} · {family ? 'Household' : teamLabel(task.team)} ·{' '}
                 {task.reportingManager}
               </p>
+              <WorkDatePills item={task} today={today} />
               <div className="assignee-row">
                 {task.assignees.map((name) => (
                   <span key={name} className="assignee-chip" title={name}>
@@ -432,7 +491,33 @@ export function ActiveWorkPage() {
                   </span>
                 ))}
               </div>
+              {task.delegatedBy && task.delegatedNames?.length ? (
+                <span className="delegated-pill">Delegated by {task.delegatedBy}</span>
+              ) : null}
             </button>
+            <KnowledgeChips
+              ids={task.knowledgeIds}
+              returnTab="active-work"
+              link={{
+                kind: 'task',
+                id: task.id,
+                title: task.title,
+                description: task.description,
+                category: task.category,
+              }}
+            />
+            <NotePreview notes={notesOf(task)} onOpen={() => setDetailId(task.id)} />
+            <div className="pill-row" style={{ marginTop: 10 }}>
+              <button className="btn secondary" type="button" onClick={() => openDates(task)}>
+                Edit dates
+              </button>
+              {can('canDelegateWork') ? (
+                <button className="btn secondary" type="button" onClick={() => setDelegateId(task.id)}>
+                  Delegate
+                  {delegateOverride ? <span className="demo-override"> Demo Override</span> : null}
+                </button>
+              ) : null}
+            </div>
             <div className="row-between" style={{ marginTop: 10 }}>
               <select
                 value={task.status}
@@ -479,7 +564,12 @@ export function ActiveWorkPage() {
             </div>
           </div>
         ))}
-        {!visible.length ? <p className="empty">No tasks match these filters.</p> : null}
+        {!visible.length ? (
+          <p className="empty">
+            <BunnyCharm kind="kitty" />
+            No tasks match these filters.
+          </p>
+        ) : null}
       </div>
 
       {editor ? (
@@ -489,6 +579,7 @@ export function ActiveWorkPage() {
             draft={draft}
             setDraft={setDraft}
             people={people}
+            pages={pages}
             submitLabel={editor.mode === 'edit' ? 'Save task' : 'Create task'}
             onClose={() => setEditor(null)}
             onSubmit={() => {
@@ -501,7 +592,14 @@ export function ActiveWorkPage() {
       ) : null}
 
       {detail ? (
-        <Modal title={detail.title} onClose={() => setDetailId(null)} wide>
+        <Modal
+          title={detail.title}
+          onClose={() => {
+            setDetailId(null)
+            setFocusNote(false)
+          }}
+          wide
+        >
           <div className="task-title-row">
             <span className={`badge ${detail.priority.toLowerCase()}`}>{detail.priority}</span>
             <span className="tag">{STATUS_LABEL[detail.status]}</span>
@@ -512,16 +610,38 @@ export function ActiveWorkPage() {
           ) : null}
           <p style={{ marginTop: 10 }}>{detail.description || 'No description yet.'}</p>
           <p className="muted" style={{ marginTop: 8 }}>
-            {family ? 'Household' : teamLabel(detail.team)} · Due {detail.dueDate} · Reports to {detail.reportingManager}
+            {family ? 'Household' : teamLabel(detail.team)} · Reports to {detail.reportingManager}
           </p>
+          <WorkDatePills item={detail} today={today} />
+          <KnowledgeChips
+            ids={detail.knowledgeIds}
+            returnTab="active-work"
+            link={{
+              kind: 'task',
+              id: detail.id,
+              title: detail.title,
+              description: detail.description,
+              category: detail.category,
+            }}
+          />
           <div className="assignee-row" style={{ marginTop: 10 }}>
             {detail.assignees.map((name) => (
               <span key={name} className="assignee-chip named" title={name}>
                 {initials(name)} · {name}
+                {detail.delegatedNames?.includes(name) && detail.delegatedBy ? ` · Delegated by ${detail.delegatedBy}` : ''}
               </span>
             ))}
           </div>
           <div className="pill-row" style={{ marginTop: 12 }}>
+            <button className="btn secondary" type="button" onClick={() => openDates(detail)}>
+              Edit dates
+            </button>
+            {can('canDelegateWork') ? (
+              <button className="btn secondary" type="button" onClick={() => setDelegateId(detail.id)}>
+                Delegate
+                {delegateOverride ? <span className="demo-override"> Demo Override</span> : null}
+              </button>
+            ) : null}
             <button
               className="btn secondary"
               type="button"
@@ -543,32 +663,14 @@ export function ActiveWorkPage() {
             </select>
           </div>
 
-          <h3 style={{ marginTop: 18 }}>Progress Notes</h3>
-          <div className="stack" style={{ marginTop: 8 }}>
-            {detail.notes.map((note) => (
-              <div key={note.id} className="item-card">
-                <p>{note.body}</p>
-                <p className="muted">
-                  {note.author} · {formatStamp(note.createdAt)}
-                </p>
-              </div>
-            ))}
-            {!detail.notes.length ? <p className="muted">No progress notes yet.</p> : null}
+          <div style={{ marginTop: 18 }}>
+            <NotesPanel
+              notes={detail.notes}
+              family={family}
+              focusComposer={focusNote}
+              onSubmit={(body) => addWorkNote('task', detail.id, body)}
+            />
           </div>
-          <div className="field" style={{ marginTop: 10 }}>
-            <label htmlFor="task-note">Add a note</label>
-            <textarea id="task-note" rows={2} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} />
-          </div>
-          <button
-            className="btn"
-            type="button"
-            onClick={() => {
-              addTaskNote(detail.id, noteDraft)
-              setNoteDraft('')
-            }}
-          >
-            Add note
-          </button>
 
           <h3 style={{ marginTop: 18 }}>Revision History</h3>
           <div className="stack" style={{ marginTop: 8 }}>
@@ -582,6 +684,40 @@ export function ActiveWorkPage() {
             ))}
           </div>
         </Modal>
+      ) : null}
+
+      {dating ? (
+        <Modal title="Edit dates" onClose={() => setDateId(null)}>
+          <DateFields prefix="task-dates" draft={dateDraft} onChange={setDateDraft} />
+          <div className="pill-row" style={{ marginTop: 12 }}>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => {
+                updateTask(dating.id, { ...draftFromTask(dating), ...dateDraft })
+                setDateId(null)
+              }}
+            >
+              Save dates
+            </button>
+            <button className="btn secondary" type="button" onClick={() => setDateId(null)}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {delegating ? (
+        <DelegateModal
+          title={delegating.title}
+          people={people.filter((name) => name !== viewer)}
+          demoOverride={delegateOverride}
+          onClose={() => setDelegateId(null)}
+          onSubmit={(names, note) => {
+            delegateWork('task', delegating.id, names, note)
+            setDelegateId(null)
+          }}
+        />
       ) : null}
 
       {blockTarget ? (

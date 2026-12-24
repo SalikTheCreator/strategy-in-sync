@@ -9,19 +9,27 @@ import type {
   HelpThread,
   HelpTicket,
   KnowledgeArticle,
+  KnowledgeBlock,
+  KnowledgeCategory,
   KnowledgePage,
   LeaveEntry,
   LiveChecklist,
   LiveTask,
   OverflowTask,
+  PointGift,
   PointLedger,
   Persona,
   ResolvedHelp,
+  EomPeriod,
+  HobbyGroup,
+  ShoutOut,
+  SocialPost,
   SessionTimeoutOption,
   SisEvent,
   StaffHours,
   TeamId,
   WorkItem,
+  AppNotification,
   WorkspaceData,
   WorkspaceKind,
 } from './types'
@@ -48,9 +56,9 @@ export const ACCENT_PRESETS = [
 ]
 
 export const TEAMS: { id: TeamId; label: string }[] = [
-  { id: 'timeclock', label: 'Timeclock' },
-  { id: 'servicenow', label: 'ServiceNow' },
-  { id: 'jira', label: 'Jira' },
+  { id: 'timekeeping', label: 'Timekeeping' },
+  { id: 'incidents', label: 'Incident Desk' },
+  { id: 'workboard', label: 'Work Board' },
   { id: 'management', label: 'Management' },
   { id: 'company', label: 'Whole Company' },
 ]
@@ -60,9 +68,9 @@ export const EVENT_SCOPES: { id: EventScope; label: string }[] = [
   { id: 'operations', label: 'Operations' },
   { id: 'payroll', label: 'Payroll & Finance' },
   { id: 'customer-care', label: 'Customer Care' },
-  { id: 'timeclock', label: 'Timeclock' },
-  { id: 'servicenow', label: 'ServiceNow' },
-  { id: 'jira', label: 'Jira' },
+  { id: 'timekeeping', label: 'Timekeeping' },
+  { id: 'incidents', label: 'Incident Desk' },
+  { id: 'workboard', label: 'Work Board' },
   { id: 'management', label: 'Management' },
   { id: 'private', label: 'Private (Only Me)' },
 ]
@@ -91,6 +99,7 @@ export const CALENDAR_PRESETS = [
   { id: 'pto' as const, label: 'PTO & Coverage' },
   { id: 'holidays' as const, label: 'Holidays' },
   { id: 'private' as const, label: 'Private Only' },
+  { id: 'deadlines' as const, label: 'Deadlines & Updates' },
 ]
 
 export const STAFF_HOURS: StaffHours[] = [
@@ -157,7 +166,7 @@ export const SHIFT_REQUEST_TYPES = [
 export const CHECKLIST_CATEGORIES = [
   'Potential Failure',
   'System Enhancement',
-  'Timeclock',
+  'Timekeeping',
   'Geofencing',
   'Admin',
 ] as const
@@ -180,7 +189,7 @@ export const PERSONAS: Persona[] = [
     title: 'Operations associate',
     defaultMode: 'simple',
     workspace: 'team',
-    teams: ['timeclock', 'servicenow'],
+    teams: ['timekeeping', 'incidents'],
   },
   {
     id: 'elena',
@@ -193,7 +202,7 @@ export const PERSONAS: Persona[] = [
     title: 'Shift manager',
     defaultMode: 'power',
     workspace: 'team',
-    teams: ['timeclock', 'servicenow', 'jira', 'management'],
+    teams: ['timekeeping', 'incidents', 'workboard', 'management'],
   },
   {
     id: 'alex',
@@ -228,6 +237,7 @@ export const MAIN_TABS = [
   { id: 'help' as const, label: 'Ask for Help', short: 'Help' },
   { id: 'overflow' as const, label: 'Overflow', short: 'Overflow' },
   { id: 'knowledge' as const, label: 'Knowledge', short: 'Knowledge' },
+  { id: 'social' as const, label: 'Social', short: 'Social' },
   { id: 'archive' as const, label: 'Archive', short: 'Archive' },
 ]
 
@@ -253,7 +263,9 @@ export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = 
     { id: 'done', label: 'Done Today' },
   ],
   help: [
-    { id: 'open', label: 'Open Tickets' },
+    { id: 'open', label: 'Open' },
+    { id: 'docs', label: 'Needs Documentation' },
+    { id: 'completed', label: 'Completed' },
     { id: 'ask', label: '+ Ask for Help' },
   ],
   overflow: [
@@ -262,11 +274,18 @@ export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = 
     { id: 'done', label: 'Done' },
   ],
   knowledge: [{ id: 'library', label: 'Library' }],
+  social: [
+    { id: 'leaderboard', label: 'Leaderboard' },
+    { id: 'gifts', label: 'Gift Points' },
+    { id: 'happening', label: "What's Happening" },
+    { id: 'recognition', label: 'Recognition' },
+  ],
   archive: [
     { id: 'checklists', label: 'Checklists' },
     { id: 'events', label: 'Events' },
     { id: 'tasks', label: 'Tasks' },
     { id: 'help', label: 'Resolved Help' },
+    { id: 'knowledge', label: 'Knowledge' },
   ],
   settings: [
     { id: 'storage', label: 'Storage & Sync' },
@@ -274,6 +293,7 @@ export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = 
     { id: 'appearance', label: 'Appearance' },
     { id: 'workspace', label: 'Workspace Mode' },
     { id: 'permissions', label: 'Permissions' },
+    { id: 'notifications', label: 'Notifications' },
   ],
 }
 
@@ -299,7 +319,9 @@ export const SUB_TABS: Record<string, { id: string; label: string }[]> = {
     { id: 'done', label: 'Done Today' },
   ],
   help: [
-    { id: 'open', label: 'Open Tickets' },
+    { id: 'open', label: 'Open' },
+    { id: 'docs', label: 'Needs Documentation' },
+    { id: 'completed', label: 'Completed' },
     { id: 'ask', label: '+ Ask for Help' },
   ],
   overflow: [
@@ -308,11 +330,18 @@ export const SUB_TABS: Record<string, { id: string; label: string }[]> = {
     { id: 'done', label: 'Done' },
   ],
   knowledge: [{ id: 'library', label: 'Library' }],
+  social: [
+    { id: 'leaderboard', label: 'Leaderboard' },
+    { id: 'gifts', label: 'Gift Points' },
+    { id: 'happening', label: "What's Happening" },
+    { id: 'recognition', label: 'Recognition' },
+  ],
   archive: [
     { id: 'checklists', label: 'Checklists' },
     { id: 'events', label: 'Events' },
     { id: 'tasks', label: 'Tasks' },
     { id: 'help', label: 'Resolved Help' },
+    { id: 'knowledge', label: 'Knowledge' },
   ],
   settings: [
     { id: 'storage', label: 'Storage & Sync' },
@@ -320,6 +349,7 @@ export const SUB_TABS: Record<string, { id: string; label: string }[]> = {
     { id: 'appearance', label: 'Appearance' },
     { id: 'workspace', label: 'Workspace Mode' },
     { id: 'permissions', label: 'Permissions' },
+    { id: 'notifications', label: 'Notifications' },
   ],
 }
 
@@ -336,7 +366,7 @@ const teamChecklists: Checklist[] = [
         visibility: 'Shared',
         dueLabel: '8:30 AM',
         assignee: 'Maya Chen',
-        source: 'Timeclock queue',
+        source: 'Timekeeping queue',
       },
       {
         id: 't2',
@@ -350,13 +380,13 @@ const teamChecklists: Checklist[] = [
       },
       {
         id: 't3',
-        title: 'Confirm ServiceNow incident notes from last night',
+        title: 'Confirm Incident Desk notes from last night',
         priority: 'P2',
         category: 'Admin',
         visibility: 'Shared',
         dueLabel: '10:00 AM',
         assignee: 'Priya Patel',
-        source: 'ServiceNow',
+        source: 'Incident Desk',
       },
       {
         id: 't4',
@@ -366,7 +396,7 @@ const teamChecklists: Checklist[] = [
         visibility: 'Publishes Thu 9 AM',
         dueLabel: 'Thu 9:00 AM',
         assignee: 'Maya Chen',
-        source: 'Jira',
+        source: 'Work Board',
       },
       {
         id: 't5',
@@ -388,31 +418,31 @@ const teamChecklists: Checklist[] = [
         id: 'm1',
         title: 'Sweep midday missed punches',
         priority: 'P1',
-        category: 'Timeclock',
+        category: 'Timekeeping',
         visibility: 'Shared',
         dueLabel: '1:15 PM',
         assignee: 'Maya Chen',
-        source: 'Timeclock queue',
+        source: 'Timekeeping queue',
       },
       {
         id: 'm2',
-        title: 'Age open ServiceNow tickets older than 4 hours',
+        title: 'Age open Incident Desk tickets older than 4 hours',
         priority: 'P2',
         category: 'Potential Failure',
         visibility: 'Shared',
         dueLabel: '1:40 PM',
         assignee: 'Samira Vance',
-        source: 'ServiceNow',
+        source: 'Incident Desk',
       },
       {
         id: 'm3',
-        title: 'Update Jira board with lunch-cover handoff',
+        title: 'Update Work Board with lunch-cover handoff',
         priority: 'P3',
         category: 'Admin',
         visibility: 'Shared',
         dueLabel: '2:00 PM',
         assignee: 'Jordan Lee',
-        source: 'Jira',
+        source: 'Work Board',
       },
     ],
   },
@@ -432,13 +462,13 @@ const teamChecklists: Checklist[] = [
       },
       {
         id: 'a2',
-        title: 'Reconcile Timeclock totals with scheduled hours',
+        title: 'Reconcile Timekeeping totals with scheduled hours',
         priority: 'P2',
-        category: 'Timeclock',
+        category: 'Timekeeping',
         visibility: 'Shared',
         dueLabel: '3:30 PM',
         assignee: 'Maya Chen',
-        source: 'Timeclock queue',
+        source: 'Timekeeping queue',
       },
       {
         id: 'a3',
@@ -478,13 +508,13 @@ const teamChecklists: Checklist[] = [
       },
       {
         id: 's3',
-        title: 'Note Jira items waiting on Management',
+        title: 'Note Work Board items waiting on Management',
         priority: 'P3',
         category: 'Admin',
         visibility: 'Shared',
         dueLabel: '8:15 AM',
         assignee: 'Priya Patel',
-        source: 'Jira',
+        source: 'Work Board',
       },
     ],
   },
@@ -635,7 +665,7 @@ export const LEAVE: LeaveEntry[] = [
   {
     id: 'l1',
     person: 'Maya Chen',
-    team: 'timeclock',
+    team: 'timekeeping',
     start: '2026-12-28',
     end: '2026-12-30',
     status: 'approved',
@@ -644,7 +674,7 @@ export const LEAVE: LeaveEntry[] = [
   {
     id: 'l2',
     person: 'Devon Brooks',
-    team: 'servicenow',
+    team: 'incidents',
     start: '2026-12-24',
     end: '2026-12-24',
     status: 'pending',
@@ -653,7 +683,7 @@ export const LEAVE: LeaveEntry[] = [
   {
     id: 'l3',
     person: 'Priya Patel',
-    team: 'jira',
+    team: 'workboard',
     start: '2026-12-31',
     end: '2026-12-31',
     status: 'approved',
@@ -711,11 +741,11 @@ export const FAMILY_LEAVE: LeaveEntry[] = [
 
 export const TEAM_EVENTS: CalendarEvent[] = [
   { id: 'e1', title: 'Morning standup', date: '2026-12-23', time: '8:00 AM', team: 'management', kind: 'meeting' },
-  { id: 'e2', title: 'Timeclock exception huddle', date: '2026-12-23', time: '1:00 PM', team: 'timeclock', kind: 'meeting' },
-  { id: 'e3', title: 'ServiceNow aging review', date: '2026-12-23', time: '3:00 PM', team: 'servicenow', kind: 'meeting' },
-  { id: 'e4', title: 'Jira board grooming', date: '2026-12-24', time: '10:00 AM', team: 'jira', kind: 'meeting' },
+  { id: 'e2', title: 'Timekeeping exception huddle', date: '2026-12-23', time: '1:00 PM', team: 'timekeeping', kind: 'meeting' },
+  { id: 'e3', title: 'Incident Desk aging review', date: '2026-12-23', time: '3:00 PM', team: 'incidents', kind: 'meeting' },
+  { id: 'e4', title: 'Work Board grooming', date: '2026-12-24', time: '10:00 AM', team: 'workboard', kind: 'meeting' },
   { id: 'e5', title: 'Holiday coverage plan', date: '2026-12-24', time: '2:00 PM', team: 'company', kind: 'deadline' },
-  { id: 'e6', title: 'Shift handoff', date: '2026-12-26', time: '4:00 PM', team: 'timeclock', kind: 'meeting' },
+  { id: 'e6', title: 'Shift handoff', date: '2026-12-26', time: '4:00 PM', team: 'timekeeping', kind: 'meeting' },
 ]
 
 export const FAMILY_EVENTS: CalendarEvent[] = [
@@ -727,13 +757,13 @@ export const FAMILY_EVENTS: CalendarEvent[] = [
 ]
 
 export const WORK_ITEMS: WorkItem[] = [
-  { id: 'w1', title: 'Store 14 geofence misses', owner: 'Devon Brooks', team: 'timeclock', status: 'active', priority: 'P1' },
-  { id: 'w2', title: 'Overnight punch exceptions', owner: 'Maya Chen', team: 'timeclock', status: 'active', priority: 'P1' },
-  { id: 'w3', title: 'Incident notes backlog', owner: 'Priya Patel', team: 'servicenow', status: 'queued', priority: 'P2' },
-  { id: 'w4', title: 'Board filter cleanup', owner: 'Jordan Lee', team: 'jira', status: 'blocked', priority: 'P3' },
+  { id: 'w1', title: 'Store 14 geofence misses', owner: 'Devon Brooks', team: 'timekeeping', status: 'active', priority: 'P1' },
+  { id: 'w2', title: 'Overnight punch exceptions', owner: 'Maya Chen', team: 'timekeeping', status: 'active', priority: 'P1' },
+  { id: 'w3', title: 'Incident notes backlog', owner: 'Priya Patel', team: 'incidents', status: 'queued', priority: 'P2' },
+  { id: 'w4', title: 'Board filter cleanup', owner: 'Jordan Lee', team: 'workboard', status: 'blocked', priority: 'P3' },
   { id: 'w5', title: 'Coverage roster draft', owner: 'Elena Torres', team: 'management', status: 'queued', priority: 'P2' },
-  { id: 'w6', title: 'Morning queue sweep', owner: 'Samira Vance', team: 'servicenow', status: 'done', priority: 'P2' },
-  { id: 'w7', title: 'Park personal punch notes', owner: 'Maya Chen', team: 'timeclock', status: 'queued', priority: 'P4' },
+  { id: 'w6', title: 'Morning queue sweep', owner: 'Samira Vance', team: 'incidents', status: 'done', priority: 'P2' },
+  { id: 'w7', title: 'Park personal punch notes', owner: 'Maya Chen', team: 'timekeeping', status: 'queued', priority: 'P4' },
 ]
 
 export const FAMILY_WORK: WorkItem[] = [
@@ -757,13 +787,14 @@ function taskFromSeed(item: WorkItem, workspace: WorkspaceKind, index: number): 
       ? `${item.title} stays visible to the household until it is done.`
       : `${item.title} is on the Northstar Ops board for ${item.owner}.`,
     priority: item.priority,
-    category: family ? 'Home' : item.team === 'timeclock' ? 'Timeclock' : item.team === 'jira' ? 'System Enhancement' : 'Admin',
+    category: family ? 'Home' : item.team === 'timekeeping' ? 'Timekeeping' : item.team === 'workboard' ? 'System Enhancement' : 'Admin',
     status,
     blockedReason: status === 'blocked' ? (family ? 'Waiting on a ride' : 'Waiting on store confirmation') : undefined,
     assignees: [item.owner],
     reportingManager: family ? 'Alex Rivera' : 'Elena Torres',
     team: item.team,
     dueDate: `2026-12-${String(23 + (index % 6)).padStart(2, '0')}`,
+    startDate: '2026-12-22',
     notes: [],
     history: [
       {
@@ -777,16 +808,110 @@ function taskFromSeed(item: WorkItem, workspace: WorkspaceKind, index: number): 
     createdAt: TASK_STAMP + index * 60_000,
     updatedAt: TASK_STAMP + index * 60_000,
     createdBy: item.owner,
+    knowledgeIds:
+      item.id === 'w1' ? ['k5'] : item.id === 'w2' ? ['k2'] : item.id === 'fw1' ? ['fk1'] : [],
     workspace,
+  }
+}
+
+const NOTE_STAMP = Date.parse('2026-12-22T16:20:00')
+
+export const SEED_TASK_DATES: Record<
+  string,
+  Partial<Pick<LiveTask, 'startDate' | 'dueDate' | 'ongoing' | 'updateDueDate' | 'updateDueTime' | 'notes'>>
+> = {
+  w1: {
+    startDate: '2026-12-22',
+    dueDate: '2026-12-28',
+    updateDueDate: '2026-12-24',
+    updateDueTime: '10:00',
+    notes: [
+      {
+        id: 'note-w1-1',
+        body: 'Store 14 still has two unmatched geofence misses. Waiting on coverage sign-off.',
+        author: 'Devon Brooks',
+        createdAt: NOTE_STAMP,
+        mentions: [],
+      },
+    ],
+  },
+  w2: {
+    startDate: '2026-12-23',
+    dueDate: '2026-12-30',
+    updateDueDate: '2026-12-23',
+    updateDueTime: '16:00',
+  },
+  w3: {
+    startDate: '2026-12-20',
+    dueDate: '',
+    ongoing: true,
+  },
+  w4: {
+    startDate: '2026-12-21',
+    dueDate: '2026-12-29',
+    updateDueDate: '2026-12-26',
+    updateDueTime: '09:00',
+  },
+  w5: {
+    startDate: '2026-12-22',
+    dueDate: '2026-12-27',
+    notes: [
+      {
+        id: 'note-w5-1',
+        body: 'Roster draft is with the floor leads. Next check-in after the Thursday publish.',
+        author: 'Elena Torres',
+        createdAt: NOTE_STAMP + 3_600_000,
+        mentions: [],
+      },
+    ],
+  },
+  w6: {
+    startDate: '2026-12-23',
+    dueDate: '2026-12-23',
+  },
+  w7: {
+    startDate: '2026-12-23',
+    dueDate: '2026-12-24',
+    updateDueDate: '2026-12-23',
+    updateDueTime: '14:00',
+  },
+  fw1: {
+    startDate: '2026-12-22',
+    dueDate: '',
+    ongoing: true,
+  },
+  fw2: {
+    startDate: '2026-12-21',
+    dueDate: '2026-12-28',
+  },
+  fw3: {
+    startDate: '2026-12-23',
+    dueDate: '2026-12-26',
+    updateDueDate: '2026-12-23',
+    updateDueTime: '16:00',
+  },
+  fw6: {
+    startDate: '2026-12-23',
+    dueDate: '2026-12-24',
+    updateDueDate: '2026-12-23',
+    updateDueTime: '10:00',
+  },
+}
+
+export function applySeedTaskDates(task: LiveTask): LiveTask {
+  const seed = SEED_TASK_DATES[task.id]
+  if (!seed) return task
+  return {
+    ...task,
+    ...seed,
+    notes: seed.notes ?? task.notes,
   }
 }
 
 export function seedTasks(): LiveTask[] {
   return [
-    ...WORK_ITEMS.map((item, index) => taskFromSeed(item, 'team', index)).map((task) =>
-      task.id === 'w2' ? { ...task, dueDate: '2026-12-23' } : task,
-    ),
-    ...FAMILY_WORK.map((item, index) => taskFromSeed(item, 'family', index)),
+    ...WORK_ITEMS.map((item, index) => applySeedTaskDates(taskFromSeed(item, 'team', index))),
+    ...FAMILY_WORK.map((item, index) => applySeedTaskDates(taskFromSeed(item, 'family', index))),
   ]
 }
 
@@ -799,7 +924,7 @@ export const HELP_THREADS: HelpThread[] = [
 export const KNOWLEDGE: KnowledgeArticle[] = [
   { id: 'k1', title: 'Opening the floor', section: 'Playbooks', summary: 'The first 30 minutes of a Northstar Ops shift.' },
   { id: 'k2', title: 'Missed punch correction', section: 'How-Tos', summary: 'Steps to fix a punch before payroll close.' },
-  { id: 'k3', title: 'Who to ask', section: 'Contacts', summary: 'Timeclock, ServiceNow, Jira, and Management owners.' },
+  { id: 'k3', title: 'Who to ask', section: 'Contacts', summary: 'Timekeeping, Incident Desk, Work Board, and Management owners.' },
   { id: 'k4', title: 'Thursday publish window', section: 'Playbooks', summary: 'What stays private until Thursday 9 AM.' },
 ]
 
@@ -971,64 +1096,304 @@ function checklistFromSeed(list: Checklist, workspace: WorkspaceKind, owner: str
 
 const KNOWLEDGE_STAMP = Date.parse('2026-12-22T09:00:00')
 
+function kb(id: string, type: KnowledgeBlock['type'], text: string, extra: Partial<KnowledgeBlock> = {}): KnowledgeBlock {
+  return { id, type, text, ...extra }
+}
+
+function knowledgeBody(blocks: KnowledgeBlock[]): string {
+  return blocks
+    .map((block) => {
+      if (block.type === 'bullets' || block.type === 'steps') return (block.items ?? []).join('\n')
+      if (block.type === 'image') return [block.caption, block.text].filter(Boolean).join(' ')
+      return block.text
+    })
+    .filter(Boolean)
+    .join('\n\n')
+}
+
 function knowledgeFromSeed(
   id: string,
   title: string,
   category: string,
   summary: string,
-  body: string,
+  blocks: KnowledgeBlock[],
   author: string,
   workspace: WorkspaceKind,
+  keywords: string[],
 ): KnowledgePage {
+  const cleanBlocks =
+    blocks[0]?.type === 'h1' && blocks[0].text.trim() === title.trim() ? blocks.slice(1) : blocks
+  const body = knowledgeBody(cleanBlocks)
   return {
     id,
     title,
     summary,
     body,
     category,
+    keywords,
+    blocks: cleanBlocks,
     author,
     createdAt: KNOWLEDGE_STAMP,
     updatedAt: KNOWLEDGE_STAMP,
     updatedBy: author,
     version: 1,
-    versions: [{ version: 1, title, summary, body, category, author, at: KNOWLEDGE_STAMP, note: 'Created page' }],
+    versions: [{ version: 1, title, summary, body, category, keywords, blocks: cleanBlocks, author, at: KNOWLEDGE_STAMP, note: 'Created page' }],
     reviewedVersion: 1,
     workspace,
   }
 }
 
+export function seedKnowledgeCategories(): KnowledgeCategory[] {
+  return [
+    ...['Scheduling', 'Timekeeping', 'Access & Permissions', 'Playbooks', 'Contacts & Escalations'].map((name) => ({
+      name,
+      workspace: 'team' as const,
+    })),
+    ...['Playbooks', 'How-Tos', 'Contacts'].map((name) => ({ name, workspace: 'family' as const })),
+  ]
+}
+
+function payrollCloseRunbook(): KnowledgePage {
+  const v1 = [
+    kb('k6-h1-why', 'h1', 'Why Friday close matters'),
+    kb('k6-h2-protect', 'h2', 'What this close protects'),
+    kb(
+      'k6-p-protect',
+      'paragraph',
+      'The Friday payroll close is the last clean look at Northstar Ops hours before the pay file leaves the building. A missed punch, an open overtime flag, or a silent exception can change someone’s paycheck.',
+    ),
+    kb('k6-h3-owner', 'h3', 'Who owns the close'),
+    kb(
+      'k6-p-owner',
+      'paragraph',
+      'The Timekeeping lead runs the close. A second teammate reads the exception list out loud before the file is sent.',
+    ),
+    kb('k6-callout-why', 'callout', 'Do not send the close file while any P1 exception is still open.'),
+    kb('k6-h1-before', 'h1', 'Before you start'),
+    kb('k6-h2-gather', 'h2', 'Gather the files'),
+    kb('k6-steps-gather', 'steps', '', {
+      items: [
+        'Open the week’s punch export for every store.',
+        'Open the exception queue and sort it by priority.',
+        'Open the approved leave list so PTO is not treated as a missed punch.',
+      ],
+    }),
+    kb('k6-h2-clock', 'h2', 'Confirm the clock'),
+    kb('k6-h3-geo', 'h3', 'Store 14 geofence'),
+    kb(
+      'k6-p-geo',
+      'paragraph',
+      'Check Store 14 first. Geofence misses there often look like missed punches until the radius note is read.',
+    ),
+    kb('k6-h1-queue', 'h1', 'Work the exception queue'),
+    kb('k6-h2-punch', 'h2', 'Missed punches'),
+    kb('k6-steps-punch', 'steps', '', {
+      items: [
+        'Open the missed-punch exception.',
+        'Confirm the badge time with the teammate or the shift lead.',
+        'Correct the punch and leave a one-line note.',
+      ],
+    }),
+    kb('k6-h2-ot', 'h2', 'Overtime flags'),
+    kb(
+      'k6-p-ot',
+      'paragraph',
+      'Review every overtime flag before close. If the extra time was approved, mark the flag reviewed and keep the approval note attached.',
+    ),
+    kb('k6-h1-send', 'h1', 'Send the close and hand off'),
+    kb('k6-h2-audit', 'h2', 'Final read-through'),
+    kb('k6-steps-audit', 'steps', '', {
+      items: [
+        'Read the remaining exception count out loud.',
+        'Confirm the close file total matches the reviewed hours.',
+        'Send the file and post the close note in the Timekeeping channel.',
+      ],
+    }),
+  ]
+  const v2 = [
+    ...v1.slice(0, 16),
+    kb(
+      'k6-p-ot',
+      'paragraph',
+      'Review every overtime flag before close. Approved extra time stays with its approval note. Unapproved extra time stays open until a manager confirms it.',
+    ),
+    kb('k6-h3-ot-unapproved', 'h3', 'If overtime was not approved'),
+    kb('k6-steps-ot', 'steps', '', {
+      items: [
+        'Leave the overtime flag open.',
+        'Ask the manager who owned that shift.',
+        'Do not fold unapproved overtime into the close file.',
+      ],
+    }),
+    kb('k6-callout-ot', 'callout', 'An open overtime flag is a close blocker, even if the punch itself looks clean.'),
+    ...v1.slice(17),
+    kb('k6-callout-audit', 'callout', 'If the exception count and the close file disagree, stop and recount before anyone sends the file.'),
+  ]
+  const v3 = [
+    ...v2.slice(0, 4),
+    kb(
+      'k6-p-owner',
+      'paragraph',
+      'The Timekeeping lead runs the close. A second teammate reads the exception list out loud and initials the close note before the file is sent.',
+    ),
+    ...v2.slice(5, 15),
+    kb('k6-h3-left', 'h3', 'If the teammate already left'),
+    kb(
+      'k6-p-left',
+      'paragraph',
+      'If the teammate has already left, ask the shift lead to confirm the badge time. Write the lead’s name in the exception note so Monday’s review can find it.',
+    ),
+    ...v2.slice(15),
+    kb(
+      'k6-p-send',
+      'paragraph',
+      'Send the close only after the second reader agrees the exception list is clear. Then leave Monday a short handoff so the next shift does not reopen a finished punch.',
+    ),
+    kb('k6-h3-monday', 'h3', 'What to leave for Monday'),
+    kb('k6-bullets-monday', 'bullets', '', {
+      items: [
+        'The close time and the name of the second reader.',
+        'Any punch that was corrected after the teammate left.',
+        'Any overtime flag that still needs a manager.',
+      ],
+    }),
+    kb('k6-callout-monday', 'callout', 'Monday’s opening sweep should start with this handoff, not with a fresh guess at Friday’s exceptions.'),
+  ]
+  const title = 'End-of-Week Payroll Close & Exception Runbook'
+  const summary = 'A Friday close guide for missed punches, overtime flags, and the final payroll audit.'
+  const keywords = ['payroll-close', 'exceptions', 'missed-punch', 'overtime', 'audit']
+  return {
+    id: 'k6',
+    title,
+    summary,
+    body: knowledgeBody(v3),
+    category: 'Timekeeping',
+    keywords,
+    blocks: v3,
+    author: 'Elena Torres',
+    createdAt: KNOWLEDGE_STAMP,
+    updatedAt: KNOWLEDGE_STAMP + 14_400_000,
+    updatedBy: 'Elena Torres',
+    version: 3,
+    versions: [
+      {
+        version: 1,
+        title,
+        summary: 'A first Friday close checklist for Northstar Ops Timekeeping.',
+        body: knowledgeBody(v1),
+        category: 'Timekeeping',
+        keywords,
+        blocks: v1,
+        author: 'Maya Chen',
+        at: KNOWLEDGE_STAMP,
+        note: 'Created page',
+      },
+      {
+        version: 2,
+        title,
+        summary,
+        body: knowledgeBody(v2),
+        category: 'Timekeeping',
+        keywords,
+        blocks: v2,
+        author: 'Elena Torres',
+        at: KNOWLEDGE_STAMP + 7_200_000,
+        note: 'Added overtime blockers and the audit stop rule',
+      },
+      {
+        version: 3,
+        title,
+        summary,
+        body: knowledgeBody(v3),
+        category: 'Timekeeping',
+        keywords,
+        blocks: v3,
+        author: 'Elena Torres',
+        at: KNOWLEDGE_STAMP + 14_400_000,
+        note: 'Added the after-hours punch note and Monday handoff',
+      },
+    ],
+    reviewedVersion: 3,
+    workspace: 'team',
+  }
+}
+
 export function seedKnowledgePages(): KnowledgePage[] {
+  const k2v1 = [
+    kb('k2-h2-before', 'h2', 'Before you start'),
+    kb('k2-p1', 'paragraph', 'Use this guide when a teammate is missing a clock-in or clock-out and payroll close is still ahead.'),
+    kb('k2-callout', 'callout', 'Confirm the badge time with the teammate before you change the punch.'),
+    kb('k2-h2-steps', 'h2', 'Correction steps'),
+    kb('k2-steps', 'steps', '', {
+      items: [
+        'Open the Timekeeping exception for the missed punch.',
+        'Confirm the badge time with the teammate.',
+        'Correct the punch and leave a one-line note.',
+      ],
+    }),
+  ]
+  const k2v2 = [
+    ...k2v1,
+    kb('k2-h3-close', 'h3', 'If payroll close is today'),
+    kb('k2-p2', 'paragraph', 'Tell payroll after the correction so the close file includes the fixed punch.'),
+    kb('k2-h2-after', 'h2', 'After you save'),
+    kb('k2-bullets', 'bullets', '', {
+      items: ['Leave the exception note visible for the next shift.', 'Watch for a second missed punch on the same badge.'],
+    }),
+  ]
+  const k2 = knowledgeFromSeed(
+    'k2',
+    'Missed punch correction',
+    'Timekeeping',
+    'Steps to fix a punch before payroll close.',
+    k2v2,
+    'Maya Chen',
+    'team',
+    ['missed-punch', 'payroll-close', 'timekeeping'],
+  )
   return [
     knowledgeFromSeed(
       'k1',
       'Opening the floor',
       'Playbooks',
       'The first 30 minutes of a Northstar Ops shift.',
-      'Check the overnight punch queue, confirm Store 14 geofence status, and share blockers in standup before the floor opens.',
+      [
+        kb('k1-h1', 'h1', 'Opening the floor'),
+        kb('k1-h2-start', 'h2', 'First checks'),
+        kb('k1-p1', 'paragraph', 'Start with the overnight punch queue, then confirm Store 14 geofence status before standup.'),
+        kb('k1-callout', 'callout', 'Share blockers in standup before the floor opens. Do not wait for the midday sweep.'),
+        kb('k1-h2-steps', 'h2', 'Opening steps'),
+        kb('k1-steps', 'steps', '', {
+          items: [
+            'Review overnight punch exceptions.',
+            'Confirm Store 14 geofence status.',
+            'Post blockers for standup.',
+          ],
+        }),
+        kb('k1-h3-onboard', 'h3', 'Onboarding note'),
+        kb('k1-p2', 'paragraph', 'New teammates should shadow the opening sweep once before running it alone.'),
+      ],
       'Elena Torres',
       'team',
+      ['onboarding', 'geofence', 'missed-punch'],
     ),
     {
-      ...knowledgeFromSeed(
-        'k2',
-        'Missed punch correction',
-        'How-Tos',
-        'Steps to fix a punch before payroll close.',
-        'Open the Timeclock exception, confirm the badge time with the teammate, correct the punch, and leave a one-line note before payroll close.',
-        'Maya Chen',
-        'team',
-      ),
+      ...k2,
       updatedBy: 'Elena Torres',
       updatedAt: KNOWLEDGE_STAMP + 7_200_000,
       version: 2,
       reviewedVersion: 1,
+      body: knowledgeBody(k2v2.filter((block) => !(block.type === 'h1' && block.text === 'Missed punch correction'))),
+      blocks: k2v2.filter((block) => !(block.type === 'h1' && block.text === 'Missed punch correction')),
       versions: [
         {
           version: 1,
           title: 'Missed punch correction',
           summary: 'Steps to fix a punch before payroll close.',
-          body: 'Open the Timeclock exception, confirm the badge time with the teammate, correct the punch, and leave a one-line note before payroll close.',
-          category: 'How-Tos',
+          body: knowledgeBody(k2v1),
+          category: 'Timekeeping',
+          keywords: ['missed-punch', 'payroll-close'],
+          blocks: k2v1,
           author: 'Maya Chen',
           at: KNOWLEDGE_STAMP,
           note: 'Created page',
@@ -1037,77 +1402,162 @@ export function seedKnowledgePages(): KnowledgePage[] {
           version: 2,
           title: 'Missed punch correction',
           summary: 'Steps to fix a punch before payroll close.',
-          body: 'Open the Timeclock exception, confirm the badge time with the teammate, correct the punch, leave a one-line note, and tell payroll if close is today.',
-          category: 'How-Tos',
+          body: knowledgeBody(k2v2),
+          category: 'Timekeeping',
+          keywords: ['missed-punch', 'payroll-close', 'timekeeping'],
+          blocks: k2v2,
           author: 'Elena Torres',
           at: KNOWLEDGE_STAMP + 7_200_000,
           note: 'Added payroll-close reminder',
         },
       ],
-      body: 'Open the Timeclock exception, confirm the badge time with the teammate, correct the punch, leave a one-line note, and tell payroll if close is today.',
     },
     knowledgeFromSeed(
       'k3',
       'Who to ask',
-      'Contacts',
-      'Timeclock, ServiceNow, Jira, and Management owners.',
-      'Timeclock questions go to Maya Chen. ServiceNow aging goes to Priya Patel. Jira board hygiene goes to Jordan Lee. Coverage and Thursday publish go to Elena Torres.',
+      'Contacts & Escalations',
+      'Timekeeping, Incident Desk, Work Board, and Management owners.',
+      [
+        kb('k3-h1', 'h1', 'Who to ask'),
+        kb('k3-h2-owners', 'h2', 'Team owners'),
+        kb('k3-bullets', 'bullets', '', {
+          items: [
+            'Timekeeping questions go to Maya Chen.',
+            'Incident Desk aging goes to Priya Patel.',
+            'Work Board hygiene goes to Jordan Lee.',
+          ],
+        }),
+        kb('k3-h2-escalate', 'h2', 'Escalations'),
+        kb('k3-h3-coverage', 'h3', 'Coverage and publish'),
+        kb('k3-p1', 'paragraph', 'Coverage and Thursday publish go to Elena Torres.'),
+        kb('k3-callout', 'callout', 'If the owner is off shift, leave a dated note and ask Management for a same-day backup.'),
+      ],
       'Elena Torres',
       'team',
+      ['onboarding', 'shift-swap'],
     ),
     knowledgeFromSeed(
       'k4',
       'Thursday publish window',
-      'Playbooks',
+      'Scheduling',
       'What stays private until Thursday 9 AM.',
-      'Items marked Publishes Thu 9 AM stay hidden until that window. Keep draft notes private until Management publishes them.',
+      [
+        kb('k4-h1', 'h1', 'Thursday publish window'),
+        kb('k4-h2-private', 'h2', 'What stays private'),
+        kb('k4-p1', 'paragraph', 'Items marked Publishes Thu 9 AM stay hidden until that window.'),
+        kb('k4-h2-steps', 'h2', 'Publish steps'),
+        kb('k4-steps', 'steps', '', {
+          items: [
+            'Keep draft notes private until Management publishes them.',
+            'Confirm the Thursday 9 AM window with the coverage owner.',
+            'Share the published roster after the window opens.',
+          ],
+        }),
+        kb('k4-h3-swap', 'h3', 'Shift-swap timing'),
+        kb('k4-callout', 'callout', 'A shift-swap that lands after Thursday 9 AM still needs Management approval before it appears on the shared roster.'),
+      ],
       'Elena Torres',
       'team',
+      ['shift-swap', 'overtime'],
     ),
     knowledgeFromSeed(
       'k5',
       'Store 14 geofence check',
-      'How-Tos',
+      'Timekeeping',
       'How to recheck missed geofence punches for Store 14.',
-      'Open the geofence monitor, filter Store 14, confirm each missed punch against the schedule, and log the correction before the midday sweep.',
+      [
+        kb('k5-h1', 'h1', 'Store 14 geofence check'),
+        kb('k5-h2-prep', 'h2', 'Open the monitor'),
+        kb('k5-p1', 'paragraph', 'Filter the geofence monitor to Store 14 before the midday sweep.'),
+        kb('k5-h2-steps', 'h2', 'Recheck steps'),
+        kb('k5-steps', 'steps', '', {
+          items: [
+            'Open the geofence monitor.',
+            'Filter Store 14.',
+            'Confirm each missed punch against the schedule.',
+            'Log the correction before the midday sweep.',
+          ],
+        }),
+        kb('k5-h3-radius', 'h3', 'If the radius looks wrong'),
+        kb('k5-callout', 'callout', 'Do not widen the geofence yourself. Ask the Timekeeping owner and leave the current radius in the note.'),
+      ],
       'Devon Brooks',
       'team',
+      ['geofence', 'missed-punch'],
     ),
+    payrollCloseRunbook(),
     knowledgeFromSeed(
       'fk1',
       'Weeknight rhythm',
       'Playbooks',
       'Pickup, dinner, and a quiet hour after school.',
-      'Leave for pickup with a 10-minute buffer, set out snacks, and keep one quiet hour after homework starts.',
+      [
+        kb('fk1-h1', 'h1', 'Weeknight rhythm'),
+        kb('fk1-h2-pickup', 'h2', 'Pickup'),
+        kb('fk1-steps', 'steps', '', {
+          items: ['Leave with a 10-minute buffer.', 'Set out snacks.', 'Keep one quiet hour after homework starts.'],
+        }),
+        kb('fk1-callout', 'callout', 'If pickup changes, update the household note before 3 PM.'),
+      ],
       'Alex Rivera',
       'family',
+      ['onboarding'],
     ),
     knowledgeFromSeed(
       'fk2',
       'Pack the night before',
       'How-Tos',
       'Lunches, folders, and weather layers ready by 8 PM.',
-      'Pack lunches, check backpacks, and set weather layers by the door before 8 PM.',
+      [
+        kb('fk2-h1', 'h1', 'Pack the night before'),
+        kb('fk2-h2-steps', 'h2', 'Evening steps'),
+        kb('fk2-steps', 'steps', '', {
+          items: ['Pack lunches.', 'Check backpacks.', 'Set weather layers by the door before 8 PM.'],
+        }),
+      ],
       'Alex Rivera',
       'family',
+      ['onboarding'],
     ),
     knowledgeFromSeed(
       'fk3',
       'Household contacts',
       'Contacts',
       'School office, community center, and neighbors.',
-      'School office handles pickup changes. Community center handles classes and invoices. Neighbors can help with a same-day ride.',
+      [
+        kb('fk3-h1', 'h1', 'Household contacts'),
+        kb('fk3-h2-who', 'h2', 'Who handles what'),
+        kb('fk3-bullets', 'bullets', '', {
+          items: [
+            'School office handles pickup changes.',
+            'Community center handles classes and invoices.',
+            'Neighbors can help with a same-day ride.',
+          ],
+        }),
+      ],
       'Alex Rivera',
       'family',
+      ['onboarding'],
     ),
     knowledgeFromSeed(
       'fk4',
       'Weekend reset',
       'Playbooks',
       'Groceries, laundry, and one shared family plan.',
-      'Write the grocery list Friday evening, run laundry Saturday morning, and agree on one shared weekend plan.',
+      [
+        kb('fk4-h1', 'h1', 'Weekend reset'),
+        kb('fk4-h2-steps', 'h2', 'Weekend steps'),
+        kb('fk4-steps', 'steps', '', {
+          items: [
+            'Write the grocery list Friday evening.',
+            'Run laundry Saturday morning.',
+            'Agree on one shared weekend plan.',
+          ],
+        }),
+      ],
       'Alex Rivera',
       'family',
+      ['onboarding'],
     ),
   ]
 }
@@ -1119,13 +1569,17 @@ export function seedOverflowTasks(): OverflowTask[] {
       title: 'Store 14 radio check',
       priority: 'P2',
       category: 'Admin',
-      team: 'timeclock',
+      team: 'timekeeping',
       knowledgeIds: ['k5'],
       bounty: 15,
       postedBy: 'Elena Torres',
       status: 'open',
       createdAt: KNOWLEDGE_STAMP,
-      dueDate: '2026-12-23',
+      dueDate: '2026-12-24',
+      startDate: '2026-12-23',
+      updateDueDate: '2026-12-23',
+      updateDueTime: '15:00',
+      notes: [],
       history: [],
       workspace: 'team',
     },
@@ -1133,14 +1587,17 @@ export function seedOverflowTasks(): OverflowTask[] {
       id: 'ov2',
       title: 'Confirm late-shift radio batteries',
       priority: 'P3',
-      category: 'Timeclock',
-      team: 'timeclock',
+      category: 'Timekeeping',
+      team: 'timekeeping',
       knowledgeIds: ['k1'],
       bounty: 0,
       postedBy: 'Devon Brooks',
       status: 'open',
       createdAt: KNOWLEDGE_STAMP + 3_600_000,
-      dueDate: '2026-12-23',
+      dueDate: '',
+      startDate: '2026-12-22',
+      ongoing: true,
+      notes: [],
       history: [],
       workspace: 'team',
     },
@@ -1155,9 +1612,47 @@ export function seedOverflowTasks(): OverflowTask[] {
       postedBy: 'Alex Rivera',
       status: 'open',
       createdAt: KNOWLEDGE_STAMP,
-      dueDate: '2026-12-23',
+      dueDate: '2026-12-27',
+      startDate: '2026-12-23',
+      notes: [],
       history: [],
       workspace: 'family',
+    },
+    {
+      id: 'ov-done-1',
+      title: 'Reset lobby radio chargers',
+      priority: 'P3',
+      category: 'Admin',
+      team: 'timekeeping',
+      knowledgeIds: ['k1'],
+      bounty: 0,
+      postedBy: 'Elena Torres',
+      claimedBy: 'Maya Chen',
+      status: 'done',
+      createdAt: KNOWLEDGE_STAMP - 86_400_000,
+      completedAt: KNOWLEDGE_STAMP - 80_000_000,
+      dueDate: '2026-12-22',
+      notes: [],
+      history: [],
+      workspace: 'team',
+    },
+    {
+      id: 'ov-done-2',
+      title: 'File weekend coverage notes',
+      priority: 'P4',
+      category: 'Admin',
+      team: 'management',
+      knowledgeIds: ['k1'],
+      bounty: 10,
+      postedBy: 'Jordan Lee',
+      claimedBy: 'Elena Torres',
+      status: 'done',
+      createdAt: KNOWLEDGE_STAMP - 90_000_000,
+      completedAt: KNOWLEDGE_STAMP - 70_000_000,
+      dueDate: '2026-12-21',
+      notes: [],
+      history: [],
+      workspace: 'team',
     },
   ]
 }
@@ -1169,13 +1664,18 @@ export function seedHelpTickets(): HelpTicket[] {
       title: 'How do I correct a missed punch?',
       details: 'A morning punch is missing and payroll close is today.',
       priority: 'P1',
-      category: 'Timeclock',
+      category: 'Timekeeping',
       from: 'Maya Chen',
       status: 'open',
       replies: [],
       knowledgeIds: ['k2'],
+      bounty: 10,
       createdAt: KNOWLEDGE_STAMP,
       dueDate: '2026-12-23',
+      startDate: '2026-12-23',
+      updateDueDate: '2026-12-23',
+      updateDueTime: '11:00',
+      notes: [],
       history: [],
       workspace: 'team',
     },
@@ -1189,8 +1689,11 @@ export function seedHelpTickets(): HelpTicket[] {
       status: 'open',
       replies: [],
       knowledgeIds: ['k5'],
+      bounty: 15,
       createdAt: KNOWLEDGE_STAMP + 1_800_000,
-      dueDate: '2026-12-23',
+      dueDate: '2026-12-30',
+      startDate: '2026-12-22',
+      notes: [],
       history: [],
       workspace: 'team',
     },
@@ -1204,8 +1707,13 @@ export function seedHelpTickets(): HelpTicket[] {
       status: 'open',
       replies: [],
       knowledgeIds: ['fk1'],
+      bounty: 5,
       createdAt: KNOWLEDGE_STAMP,
-      dueDate: '2026-12-23',
+      dueDate: '2026-12-24',
+      startDate: '2026-12-23',
+      updateDueDate: '2026-12-23',
+      updateDueTime: '17:00',
+      notes: [],
       history: [],
       workspace: 'family',
     },
@@ -1214,10 +1722,10 @@ export function seedHelpTickets(): HelpTicket[] {
 
 export function seedPointLedgers(): PointLedger[] {
   return [
-    { name: 'Maya Chen', earned: 40, giftSpent: 0, weekKey: '2026-12-20' },
-    { name: 'Elena Torres', earned: 70, giftSpent: 15, weekKey: '2026-12-20' },
-    { name: 'Devon Brooks', earned: 25, giftSpent: 0, weekKey: '2026-12-20' },
-    { name: 'Priya Patel', earned: 35, giftSpent: 0, weekKey: '2026-12-20' },
+    { name: 'Maya Chen', earned: 50, giftSpent: 0, weekKey: '2026-12-20' },
+    { name: 'Elena Torres', earned: 70, giftSpent: 25, weekKey: '2026-12-20' },
+    { name: 'Devon Brooks', earned: 30, giftSpent: 0, weekKey: '2026-12-20' },
+    { name: 'Priya Patel', earned: 35, giftSpent: 5, weekKey: '2026-12-20' },
     { name: 'Jordan Lee', earned: 30, giftSpent: 0, weekKey: '2026-12-20' },
     { name: 'Samira Vance', earned: 20, giftSpent: 0, weekKey: '2026-12-20' },
     { name: 'Alex Rivera', earned: 15, giftSpent: 0, weekKey: '2026-12-20' },
@@ -1254,7 +1762,7 @@ export const SEED_ARCHIVED_TASKS: ArchivedTask[] = [
     'at1',
     'Close Monday opening sweep',
     'Maya Chen',
-    'timeclock',
+    'timekeeping',
     'P2',
     'Finished after standup and parked for the next similar shift.',
     ARCHIVE_STAMP,
@@ -1263,9 +1771,9 @@ export const SEED_ARCHIVED_TASKS: ArchivedTask[] = [
   ),
   archivedTaskFromSeed(
     'at2',
-    'Export aging ServiceNow notes',
+    'Export aging Incident Desk notes',
     'Priya Patel',
-    'servicenow',
+    'incidents',
     'P3',
     'Completed Friday afternoon.',
     ARCHIVE_STAMP + 3_600_000,
@@ -1322,7 +1830,7 @@ export const SEED_RESOLVED_HELP: ResolvedHelp[] = [
     title: 'How do I correct a missed punch?',
     from: 'Maya Chen',
     resolvedBy: 'Elena Torres',
-    resolution: 'Use the Timeclock correction playbook before payroll close.',
+    resolution: 'Use the Timekeeping correction playbook before payroll close.',
     resolvedAt: ARCHIVE_STAMP + 5_400_000,
     workspace: 'team',
   },
@@ -1374,9 +1882,282 @@ export function seedWorkspaceData(): WorkspaceData {
     calendarDefaultPreset: 'all',
     archivedChecklistItems: [],
     knowledgePages: seedKnowledgePages(),
+    archivedKnowledgePages: [],
+    purgedKnowledgeIds: [],
+    knowledgeCategories: seedKnowledgeCategories(),
     overflowTasks: seedOverflowTasks(),
     helpTickets: seedHelpTickets(),
     pointLedgers: seedPointLedgers(),
-    pointGifts: [],
+    pointGifts: seedPointGifts(),
+    notifications: seedNotifications(),
+    hobbyGroups: seedHobbyGroups(),
+    socialPosts: seedSocialPosts(),
+    shoutOuts: seedShoutOuts(),
+    eomPeriods: seedEomPeriods(),
+    eomVotes: [],
   }
+}
+
+const SOCIAL_STAMP = Date.parse('2026-12-22T18:30:00')
+
+export function seedPointGifts(): PointGift[] {
+  return [
+    {
+      id: 'gift-seed-1',
+      from: 'Elena Torres',
+      to: 'Maya Chen',
+      amount: 10,
+      note: 'Thanks for covering the overnight punch sweep.',
+      at: SOCIAL_STAMP,
+      workspace: 'team' as const,
+    },
+    {
+      id: 'gift-seed-2',
+      from: 'Priya Patel',
+      to: 'Devon Brooks',
+      amount: 5,
+      note: 'Appreciate the Store 14 follow-up.',
+      at: SOCIAL_STAMP + 3_600_000,
+      workspace: 'team' as const,
+    },
+  ]
+}
+
+export function seedHobbyGroups(): HobbyGroup[] {
+  const clubs = ['General', 'Gaming', 'Cooking', 'Anime', 'Movies & Shows', 'K-Dramas', 'Sports']
+  const idFor = (name: string, prefix: string) => `${prefix}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
+  return [
+    ...clubs.map((name) => ({ id: idFor(name, 'hg'), name, workspace: 'team' as const })),
+    ...clubs.map((name) => ({ id: idFor(name, 'fhg'), name, workspace: 'family' as const })),
+  ]
+}
+
+export function seedSocialPosts(): SocialPost[] {
+  return [
+    {
+      id: 'sp-general',
+      groupId: 'hg-general',
+      title: 'Break room cocoa',
+      body: 'There is a fresh pot of cocoa in the break room if anyone wants a warm cup between tasks.',
+      author: 'Samira Vance',
+      createdAt: SOCIAL_STAMP,
+      going: [],
+      interested: [],
+      likes: ['Maya Chen'],
+      comments: [],
+      workspace: 'team' as const,
+    },
+    {
+      id: 'sp1',
+      groupId: 'hg-gaming',
+      title: 'Friday co-op night',
+      body: 'Anyone up for a relaxed co-op session after the late shift? Bring a snack and jump in whenever you can.',
+      author: 'Devon Brooks',
+      createdAt: SOCIAL_STAMP + 1_000_000,
+      eventTitle: 'Friday Co-Op Night',
+      eventDate: '2026-12-25',
+      eventStart: '19:00',
+      eventEnd: '21:00',
+      location: 'Northstar Ops break room',
+      going: ['Devon Brooks'],
+      interested: ['Priya Patel'],
+      likes: ['Maya Chen', 'Priya Patel'],
+      comments: [{ id: 'sc1', author: 'Maya Chen', body: 'I can join after 7.', createdAt: SOCIAL_STAMP + 1_800_000 }],
+      workspace: 'team' as const,
+    },
+    {
+      id: 'sp2',
+      groupId: 'hg-cooking',
+      title: 'Sunday soup swap',
+      body: 'I am bringing a pot of ginger lentil soup. Drop a favorite winter recipe if you want to trade.',
+      author: 'Priya Patel',
+      createdAt: SOCIAL_STAMP + 2_000_000,
+      eventTitle: 'Sunday Soup Swap',
+      eventDate: '2026-12-27',
+      eventStart: '12:00',
+      eventEnd: '13:30',
+      location: 'Northstar Ops kitchen',
+      going: ['Priya Patel'],
+      interested: [],
+      likes: ['Elena Torres'],
+      comments: [],
+      workspace: 'team' as const,
+    },
+    {
+      id: 'sp-anime',
+      groupId: 'hg-anime',
+      title: 'Friday Anime Night!',
+      body: 'We are watching the winter premiere together. Come for the first episode, stay for the snack table.',
+      author: 'Jordan Lee',
+      createdAt: SOCIAL_STAMP + 3_000_000,
+      eventTitle: 'Friday Anime Night!',
+      eventDate: '2026-12-25',
+      eventStart: '18:30',
+      eventEnd: '20:30',
+      location: 'Northstar Ops lounge',
+      going: ['Jordan Lee'],
+      interested: ['Elena Torres'],
+      likes: ['Maya Chen'],
+      comments: [],
+      workspace: 'team' as const,
+    },
+    {
+      id: 'sp4',
+      groupId: 'hg-movies-shows',
+      title: 'December movie pick',
+      body: 'This month we are watching a short mystery. No spoilers until the Thursday lunch chat.',
+      author: 'Samira Vance',
+      createdAt: SOCIAL_STAMP + 5_000_000,
+      going: [],
+      interested: [],
+      likes: ['Maya Chen'],
+      comments: [{ id: 'sc2', author: 'Elena Torres', body: 'Saving a seat for anyone who wants to join.', createdAt: SOCIAL_STAMP + 6_000_000 }],
+      workspace: 'team' as const,
+    },
+    {
+      id: 'sp-kdrama',
+      groupId: 'hg-k-dramas',
+      title: 'K-drama lunch club',
+      body: 'Drop the show you are halfway through. We can trade episode counts without spoilers.',
+      author: 'Priya Patel',
+      createdAt: SOCIAL_STAMP + 6_500_000,
+      going: [],
+      interested: [],
+      likes: [],
+      comments: [],
+      workspace: 'team' as const,
+    },
+    {
+      id: 'sp3',
+      groupId: 'hg-sports',
+      title: 'Saturday river walk',
+      body: 'Easy pace along the river path at 9 AM. Coffee afterward if the weather holds.',
+      author: 'Jordan Lee',
+      createdAt: SOCIAL_STAMP + 4_000_000,
+      eventTitle: 'Saturday River Walk',
+      eventDate: '2026-12-26',
+      eventStart: '09:00',
+      eventEnd: '10:30',
+      location: 'River path trailhead',
+      going: [],
+      interested: ['Samira Vance'],
+      likes: ['Samira Vance'],
+      comments: [],
+      workspace: 'team' as const,
+    },
+    {
+      id: 'sp5',
+      groupId: 'hg-general',
+      title: 'Pet photo Friday',
+      body: 'Share a photo of the coworker who keeps you company at home. My dog already claimed the sunny chair.',
+      author: 'Maya Chen',
+      createdAt: SOCIAL_STAMP + 7_000_000,
+      going: [],
+      interested: [],
+      likes: ['Devon Brooks', 'Jordan Lee'],
+      comments: [],
+      workspace: 'team' as const,
+    },
+    {
+      id: 'fsp1',
+      groupId: 'fhg-cooking',
+      title: 'Weeknight pasta night',
+      body: 'Trying a simple tomato pasta on Thursday. Happy to share leftovers.',
+      author: 'Alex Rivera',
+      createdAt: SOCIAL_STAMP,
+      going: [],
+      interested: [],
+      likes: [],
+      comments: [],
+      workspace: 'family' as const,
+    },
+  ]
+}
+
+export function seedShoutOuts(): ShoutOut[] {
+  return [
+    {
+      id: 'so1',
+      from: 'Elena Torres',
+      to: 'Maya Chen',
+      category: 'Calm Under Pressure',
+      body: 'Maya kept the overnight punch queue steady and handed off a clear note before open.',
+      createdAt: SOCIAL_STAMP,
+      workspace: 'team' as const,
+    },
+    {
+      id: 'so2',
+      from: 'Maya Chen',
+      to: 'Priya Patel',
+      category: 'Great Mentor',
+      body: 'Priya walked me through the incident notes backlog without rushing the details.',
+      createdAt: SOCIAL_STAMP + 2_400_000,
+      workspace: 'team' as const,
+    },
+    {
+      id: 'fso1',
+      from: 'Household',
+      to: 'Alex Rivera',
+      category: 'Team Player',
+      body: 'Alex lined up pickup and still made time for the weekend plan.',
+      createdAt: SOCIAL_STAMP,
+      workspace: 'family' as const,
+    },
+  ]
+}
+
+export function seedEomPeriods(): EomPeriod[] {
+  return [
+    {
+      id: 'eom-2026-12',
+      label: 'December 2026 Voting Open',
+      status: 'open' as const,
+      highlights: [],
+      workspace: 'team' as const,
+    },
+    {
+      id: 'feom-2026-12',
+      label: 'December 2026 Voting Open',
+      status: 'open' as const,
+      highlights: [],
+      workspace: 'family' as const,
+    },
+  ]
+}
+
+export function seedNotifications(): AppNotification[] {
+  return [
+    {
+      id: 'n-pto-maya',
+      recipient: 'Maya Chen',
+      category: 'pto' as const,
+      title: 'Friday coverage still open',
+      body: 'A Timekeeping cover request is waiting on the Schedule board.',
+      createdAt: Date.parse('2026-12-23T07:40:00'),
+      read: false,
+      tab: 'schedule' as const,
+      subTab: 'swaps',
+    },
+    {
+      id: 'n-know-maya',
+      recipient: 'Maya Chen',
+      category: 'knowledge' as const,
+      title: 'Missed punch guide was updated',
+      body: 'Knowledge Library has a new version of the missed punch steps.',
+      createdAt: Date.parse('2026-12-22T18:10:00'),
+      read: false,
+      tab: 'knowledge' as const,
+    },
+    {
+      id: 'n-pto-alex',
+      recipient: 'Alex Rivera',
+      category: 'pto' as const,
+      title: 'Household pickup note',
+      body: 'Thursday pickup still needs a backup name.',
+      createdAt: Date.parse('2026-12-23T07:15:00'),
+      read: false,
+      tab: 'schedule' as const,
+      subTab: 'pto',
+    },
+  ]
 }

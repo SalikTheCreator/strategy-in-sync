@@ -14,7 +14,7 @@ function emptyDraft(date: string, family: boolean): EventDraft {
     priority: 'P3',
     category: family ? 'Birthday' : 'Meeting',
     entryType: 'Event',
-    scope: family ? 'household' : 'timeclock',
+    scope: family ? 'household' : 'timekeeping',
     visibility: 'Shared Now',
   }
 }
@@ -80,7 +80,7 @@ export function EventEditor({
             id="event-title"
             value={draft.title}
             onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
-            placeholder={family ? 'Pickup window' : 'Timeclock exception huddle'}
+            placeholder={family ? 'Pickup window' : 'Timekeeping exception huddle'}
           />
         </div>
         <div className="form-split">

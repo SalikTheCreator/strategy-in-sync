@@ -1,17 +1,55 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
+import { BountyField } from '../components/BountyField'
+import { DateFields } from '../components/DateFields'
+import { DelegateModal } from '../components/DelegateModal'
+import { KnowledgeChips } from '../components/KnowledgeChips'
 import { Modal } from '../components/Modal'
-import { PointsCard } from '../components/PointsCard'
-import { CHECKLIST_CATEGORIES, FAMILY_CHECKLIST_CATEGORIES, PRIORITIES, TEAMS, teamLabel } from '../data'
+import { NotePreview, NotesPanel } from '../components/NotesPanel'
+import { WorkDatePills } from '../components/WorkDates'
+import { CHECKLIST_CATEGORIES, FAMILY_CHECKLIST_CATEGORIES, PRIORITIES, TEAMS, TEAMMATES, teamLabel } from '../data'
 import { giftRemaining, weekKey } from '../lib/checklistSync'
+import { isDemoOverride } from '../lib/permissions'
+import { isoDate } from '../lib/time'
+import { dateDraftFrom, emptyDateDraft, notesOf } from '../lib/workDates'
 import { useApp } from '../state/context'
-import type { Category, OverflowDraft, Priority, TeamId } from '../types'
+import type { Category, OverflowDraft, OverflowTask, Priority, TeamId, WorkDateDraft } from '../types'
+
+function emptyOverflowDraft(family: boolean, team: TeamId, today: string): OverflowDraft {
+  return {
+    title: '',
+    priority: 'P3',
+    category: family ? 'Home' : 'Admin',
+    team,
+    knowledgeIds: [],
+    bounty: 0,
+    ...emptyDateDraft(today),
+  }
+}
 
 export function OverflowPage() {
-  const { state, persona, now, postOverflowTask, claimOverflowTask, setMainTab } = useApp()
+  const {
+    state,
+    persona,
+    now,
+    postOverflowTask,
+    claimOverflowTask,
+    updateOverflowTask,
+    addWorkNote,
+    delegateWork,
+    can,
+    role,
+    setMainTab,
+    workFocus,
+    clearWorkFocus,
+  } = useApp()
   const family = persona?.workspace === 'family'
   const workspace = persona?.workspace ?? 'team'
   const viewer = persona?.name ?? state.session?.displayName ?? ''
+  const people = (family ? ['Alex Rivera', 'Household'] : TEAMMATES.filter((name) => name !== 'Alex Rivera')).filter((name) => name !== viewer)
+  const delegateOverride = isDemoOverride(role, 'canDelegateWork', state.demoAllAccess)
   const sub = state.subTabs.overflow ?? 'open'
+  const today = isoDate(new Date(now))
   const categories = family ? FAMILY_CHECKLIST_CATEGORIES : CHECKLIST_CATEGORIES
   const pages = state.workspaceData.knowledgePages.filter((page) => page.workspace === workspace)
   const remaining = giftRemaining(
@@ -19,15 +57,19 @@ export function OverflowPage() {
     weekKey(now),
   )
   const [open, setOpen] = useState(false)
-  const [guideId, setGuideId] = useState<string | null>(null)
-  const [draft, setDraft] = useState<OverflowDraft>({
-    title: '',
-    priority: 'P3',
-    category: family ? 'Home' : 'Admin',
-    team: persona?.teams[0] ?? 'company',
-    knowledgeIds: [],
-    bounty: 0,
-  })
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const [focusNote, setFocusNote] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState<WorkDateDraft>(emptyDateDraft(today))
+  const [draft, setDraft] = useState<OverflowDraft>(emptyOverflowDraft(family, persona?.teams[0] ?? 'company', today))
+  const [delegateId, setDelegateId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (workFocus?.kind !== 'overflow') return
+    setDetailId(workFocus.id)
+    setFocusNote(Boolean(workFocus.note))
+    clearWorkFocus()
+  }, [clearWorkFocus, workFocus])
 
   const tasks = useMemo(() => {
     return state.workspaceData.overflowTasks
@@ -39,13 +81,22 @@ export function OverflowPage() {
       })
   }, [state.workspaceData.overflowTasks, sub, viewer, workspace])
 
-  const guide = pages.find((page) => page.id === guideId) ?? null
+  const detail = state.workspaceData.overflowTasks.find((task) => task.id === detailId && task.workspace === workspace) ?? null
+  const editing = state.workspaceData.overflowTasks.find((task) => task.id === editId) ?? null
+  const delegating = state.workspaceData.overflowTasks.find((task) => task.id === delegateId) ?? null
+
+  function openEdit(task: OverflowTask) {
+    setEditDraft(dateDraftFrom(task, today))
+    setEditId(task.id)
+  }
 
   return (
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Overflow</h2>
+          <h2>
+            Overflow <BunnyCharmRow kinds={['boba', 'star']} />
+          </h2>
           <p>Known team tasks with attached guides. Claim one to add it to Today.</p>
         </div>
         <button className="btn" type="button" onClick={() => setOpen(true)}>
@@ -53,49 +104,69 @@ export function OverflowPage() {
         </button>
       </div>
 
-      <PointsCard />
-
       <div className="stack" style={{ marginTop: 12 }}>
         {tasks.map((task) => (
           <div key={task.id} className={`item-card task-card accent-${task.priority.toLowerCase()}`}>
-            <div className="task-title-row">
-              <span className={`badge ${task.priority.toLowerCase()}`}>{task.priority}</span>
-              <h3>{task.title}</h3>
-            </div>
-            <p className="muted">
-              {task.category} · {family ? 'Household' : teamLabel(task.team)} · posted by {task.postedBy}
-              {task.claimedBy ? ` · claimed by ${task.claimedBy}` : ''}
-              {task.bounty ? ` · ${task.bounty} pt bounty` : ''}
-            </p>
-            <div className="pill-row" style={{ marginTop: 8 }}>
-              {task.knowledgeIds.map((id) => {
-                const page = pages.find((entry) => entry.id === id)
-                if (!page) return null
-                return (
-                  <button key={id} className="knowledge-chip" type="button" onClick={() => setGuideId(id)}>
-                    {page.title}
-                  </button>
-                )
-              })}
-            </div>
+            <button className="task-open" type="button" onClick={() => setDetailId(task.id)}>
+              <div className="task-title-row">
+                <span className={`badge ${task.priority.toLowerCase()}`}>{task.priority}</span>
+                <h3>{task.title}</h3>
+              </div>
+              <p className="muted">
+                {task.category} · {family ? 'Household' : teamLabel(task.team)} · posted by {task.postedBy}
+                {task.claimedBy ? ` · claimed by ${task.claimedBy}` : ''}
+              </p>
+              {task.bounty ? <span className="bounty-pill">{task.bounty} pt bounty</span> : null}
+              <WorkDatePills item={task} today={today} />
+              {task.helpers?.length ? <p className="muted">Helpers: {task.helpers.join(', ')}</p> : null}
+              {task.delegatedBy ? <span className="delegated-pill">Delegated by {task.delegatedBy}</span> : null}
+            </button>
+            <NotePreview notes={notesOf(task)} onOpen={() => setDetailId(task.id)} />
+            <KnowledgeChips
+              ids={task.knowledgeIds}
+              returnTab="overflow"
+              link={{
+                kind: 'overflow',
+                id: task.id,
+                title: task.title,
+                description: task.history?.at(-1)?.summary ?? '',
+                category: task.category,
+              }}
+            />
             {task.history?.length ? <p className="muted">{task.history.at(-1)?.summary}</p> : null}
-            {task.status === 'open' ? (
-              <button className="btn" type="button" style={{ marginTop: 10 }} onClick={() => claimOverflowTask(task.id)}>
-                Claim Task
+            <div className="pill-row" style={{ marginTop: 10 }}>
+              {task.status === 'open' ? (
+                <button className="btn" type="button" onClick={() => claimOverflowTask(task.id)}>
+                  Claim Task
+                </button>
+              ) : null}
+              {task.status === 'claimed' && task.claimedBy === viewer ? (
+                <button className="btn secondary" type="button" onClick={() => setMainTab('checklists')}>
+                  Open on Today →
+                </button>
+              ) : null}
+              <button className="btn secondary" type="button" onClick={() => openEdit(task)}>
+                Edit dates
               </button>
-            ) : null}
-            {task.status === 'claimed' && task.claimedBy === viewer ? (
-              <button className="btn secondary" type="button" style={{ marginTop: 10 }} onClick={() => setMainTab('checklists')}>
-                Open on Today →
-              </button>
-            ) : null}
+              {can('canDelegateWork') ? (
+                <button className="btn secondary" type="button" onClick={() => setDelegateId(task.id)}>
+                  Delegate
+                  {delegateOverride ? <span className="demo-override"> Demo Override</span> : null}
+                </button>
+              ) : null}
+            </div>
           </div>
         ))}
-        {!tasks.length ? <p className="empty">No overflow tasks in this view.</p> : null}
+        {!tasks.length ? (
+          <p className="empty">
+            <BunnyCharm kind="boba" />
+            No overflow tasks in this view.
+          </p>
+        ) : null}
       </div>
 
       {open ? (
-        <Modal title="Post Overflow Task" onClose={() => setOpen(false)}>
+        <Modal title="Post Overflow Task" onClose={() => setOpen(false)} wide>
           <form
             className="form-grid"
             onSubmit={(event) => {
@@ -103,7 +174,7 @@ export function OverflowPage() {
               if (!draft.title.trim() || !draft.knowledgeIds.length) return
               postOverflowTask(draft)
               setOpen(false)
-              setDraft({ ...draft, title: '', knowledgeIds: [], bounty: 0 })
+              setDraft(emptyOverflowDraft(family, persona?.teams[0] ?? 'company', today))
             }}
           >
             <div className="field">
@@ -144,6 +215,7 @@ export function OverflowPage() {
                 </div>
               ) : null}
             </div>
+            <DateFields prefix="ov" draft={draft} onChange={(dates) => setDraft((current) => ({ ...current, ...dates }))} />
             <div className="field">
               <span className="field-label">Knowledge pages</span>
               <div className="assignee-picks">
@@ -166,17 +238,12 @@ export function OverflowPage() {
                 ))}
               </div>
             </div>
-            <div className="field">
-              <label htmlFor="ov-bounty">Point Bounty ({remaining} left to gift this week)</label>
-              <input
-                id="ov-bounty"
-                type="number"
-                min={0}
-                max={remaining}
-                value={draft.bounty}
-                onChange={(event) => setDraft((current) => ({ ...current, bounty: Number(event.target.value) }))}
-              />
-            </div>
+            <BountyField
+              id="ov-bounty"
+              value={draft.bounty}
+              remaining={remaining}
+              onChange={(bounty) => setDraft((current) => ({ ...current, bounty }))}
+            />
             <div className="pill-row">
               <button className="btn" type="submit">
                 Post task
@@ -189,12 +256,92 @@ export function OverflowPage() {
         </Modal>
       ) : null}
 
-      {guide ? (
-        <Modal title={guide.title} onClose={() => setGuideId(null)}>
-          <p className="muted">{guide.category}</p>
-          <p style={{ marginTop: 8 }}>{guide.body}</p>
+      {delegating ? (
+        <DelegateModal
+          title={delegating.title}
+          people={people}
+          demoOverride={delegateOverride}
+          onClose={() => setDelegateId(null)}
+          onSubmit={(names, note) => {
+            delegateWork('overflow', delegating.id, names, note)
+            setDelegateId(null)
+          }}
+        />
+      ) : null}
+
+      {detail ? (
+        <Modal
+          title={detail.title}
+          onClose={() => {
+            setDetailId(null)
+            setFocusNote(false)
+          }}
+          wide
+        >
+          <p className="muted">
+            {detail.category} · posted by {detail.postedBy}
+            {detail.claimedBy ? ` · claimed by ${detail.claimedBy}` : ''}
+          </p>
+          <WorkDatePills item={detail} today={today} />
+          <KnowledgeChips
+            ids={detail.knowledgeIds}
+            returnTab="overflow"
+            link={{
+              kind: 'overflow',
+              id: detail.id,
+              title: detail.title,
+              description: detail.history?.at(-1)?.summary ?? '',
+              category: detail.category,
+            }}
+          />
+          <div className="pill-row" style={{ marginTop: 10 }}>
+            <button className="btn secondary" type="button" onClick={() => openEdit(detail)}>
+              Edit dates
+            </button>
+            {can('canDelegateWork') ? (
+              <button className="btn secondary" type="button" onClick={() => setDelegateId(detail.id)}>
+                Delegate
+                {delegateOverride ? <span className="demo-override"> Demo Override</span> : null}
+              </button>
+            ) : null}
+            {detail.status === 'open' ? (
+              <button className="btn" type="button" onClick={() => claimOverflowTask(detail.id)}>
+                Claim Task
+              </button>
+            ) : null}
+          </div>
+          <div style={{ marginTop: 16 }}>
+            <NotesPanel
+              notes={notesOf(detail)}
+              family={family}
+              focusComposer={focusNote}
+              onSubmit={(body) => addWorkNote('overflow', detail.id, body)}
+            />
+          </div>
         </Modal>
       ) : null}
+
+      {editing ? (
+        <Modal title="Edit overflow dates" onClose={() => setEditId(null)}>
+          <DateFields prefix="ov-edit" draft={editDraft} onChange={setEditDraft} />
+          <div className="pill-row" style={{ marginTop: 12 }}>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => {
+                updateOverflowTask(editing.id, editDraft)
+                setEditId(null)
+              }}
+            >
+              Save dates
+            </button>
+            <button className="btn secondary" type="button" onClick={() => setEditId(null)}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+
     </section>
   )
 }

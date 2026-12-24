@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
 import { EventEditor } from '../components/EventEditor'
 import { Modal } from '../components/Modal'
 import { PtoEditor } from '../components/PtoEditor'
@@ -209,7 +210,9 @@ export function SchedulePage() {
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>{title}</h2>
+          <h2>
+            {title} <BunnyCharmRow kinds={['kitty', 'boba']} />
+          </h2>
           <p>
             {sub === 'sheet'
               ? 'Add and edit everything that feeds the Calendar: events, holidays, milestones, leave, and tasks.'
@@ -445,7 +448,12 @@ export function SchedulePage() {
                 ))}
               </tbody>
             </table>
-            {!events.length && !leave.length ? <p className="empty">No schedule rows yet.</p> : null}
+            {!events.length && !leave.length ? (
+              <p className="empty">
+                <BunnyCharm kind="bunny" />
+                No schedule rows yet.
+              </p>
+            ) : null}
           </div>
         </>
       ) : null}
@@ -476,7 +484,12 @@ export function SchedulePage() {
               </div>
             </div>
           ))}
-          {!leave.length ? <p className="empty">No leave requests yet.</p> : null}
+          {!leave.length ? (
+            <p className="empty">
+              <BunnyCharm kind="heart" />
+              No leave requests yet.
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -598,7 +611,10 @@ export function SchedulePage() {
               </div>
             ))}
           {!swaps.filter((swap) => swap.status === 'open' || swap.status === 'offered' || swap.status === 'pending-poster' || swap.status === 'approved').length ? (
-            <p className="empty">No open shifts right now.</p>
+            <p className="empty">
+              <BunnyCharm kind="boba" />
+              No open shifts right now.
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -606,7 +622,10 @@ export function SchedulePage() {
       {sub === 'approvals' ? (
         <div className="stack">
           {!can('canApprovePTO') && !can('canApproveSwap') ? (
-            <p className="empty">Approvals are available to managers. Turn on Demo All-Access Mode to try this queue.</p>
+            <p className="empty">
+              <BunnyCharm kind="kitty" />
+              Approvals are available to managers. Turn on Demo All-Access Mode to try this queue.
+            </p>
           ) : null}
           {pendingLeave.map((entry) => (
             <div key={entry.id} className="item-card">
@@ -721,7 +740,12 @@ export function SchedulePage() {
                 </p>
               </div>
             ))}
-          {!pendingLeave.length && !pendingOffers.length ? <p className="empty">No pending approvals.</p> : null}
+          {!pendingLeave.length && !pendingOffers.length ? (
+            <p className="empty">
+              <BunnyCharm kind="star" />
+              No pending approvals.
+            </p>
+          ) : null}
         </div>
       ) : null}
 

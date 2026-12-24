@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { PERSONAS } from '../data'
 import { formatDayLabel, greetingFor, syncedLabel } from '../lib/time'
 import { useApp } from '../state/context'
+import { BunnyCharm } from './BunnyMarks'
+import { NotificationCenter } from './NotificationCenter'
 
 export function Header() {
   const { state, persona, now, setMode, setMainTab, signOut, signInPersona } = useApp()
@@ -15,6 +17,7 @@ export function Header() {
       <div className="header-lead">
         <div className="brand">
           <div className="brand-mark">SiS</div>
+          <BunnyCharm kind="unicorn" />
           <div className="brand-copy">
             <strong>Strategy in Sync</strong>
             <span>{workspace}</span>
@@ -41,6 +44,7 @@ export function Header() {
             <span className="mode-short">Power</span>
           </button>
         </div>
+        <NotificationCenter />
         <button
           className="icon-btn header-settings"
           type="button"
