@@ -90,7 +90,7 @@ begin
     raise exception 'Sign in required';
   end if;
   insert into public.workspaces (name, invite_code, created_by)
-  values (coalesce(nullif(trim(workspace_name), ''), 'Northstar Ops'), public.make_invite_code(), auth.uid())
+  values (coalesce(nullif(trim(workspace_name), ''), 'Workspace'), public.make_invite_code(), auth.uid())
   returning * into created;
 
   insert into public.workspace_members (workspace_id, user_id, display_name, email, role)
@@ -136,7 +136,13 @@ create policy members_select on public.workspace_members
 
 drop policy if exists members_update on public.workspace_members;
 create policy members_update on public.workspace_members
-  for update using (public.workspace_role(workspace_id) in ('admin', 'super_user'))
+  for update using (
+    public.workspace_role(workspace_id) = 'super_user'
+    or (
+      public.workspace_role(workspace_id) = 'admin'
+      and role in ('employee', 'manager')
+    )
+  )
   with check (
     public.workspace_role(workspace_id) = 'super_user'
     or (
@@ -144,6 +150,23 @@ create policy members_update on public.workspace_members
       and role in ('employee', 'manager')
     )
   );
+
+create or replace function public.protect_member_identity()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.workspace_id <> old.workspace_id or new.user_id <> old.user_id then
+    raise exception 'Workspace membership identity cannot be changed';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists workspace_members_protect_identity on public.workspace_members;
+create trigger workspace_members_protect_identity
+before update on public.workspace_members
+for each row execute function public.protect_member_identity();
 
 drop policy if exists members_delete on public.workspace_members;
 create policy members_delete on public.workspace_members
@@ -160,16 +183,132 @@ create policy state_select on public.workspace_state
   for select using (public.is_workspace_member(workspace_id));
 
 drop policy if exists state_insert on public.workspace_state;
-create policy state_insert on public.workspace_state
-  for insert with check (public.is_workspace_member(workspace_id));
-
 drop policy if exists state_update on public.workspace_state;
-create policy state_update on public.workspace_state
-  for update using (public.is_workspace_member(workspace_id))
-  with check (public.is_workspace_member(workspace_id));
+
+revoke insert, update, delete on public.workspace_state from anon, authenticated;
+revoke select (invite_code) on public.workspaces from anon, authenticated;
+
+create or replace function public.save_workspace_state(ws uuid, expected_revision integer, next_payload jsonb)
+returns public.workspace_state
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  current_row public.workspace_state;
+  saved public.workspace_state;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in required';
+  end if;
+  if not public.is_workspace_member(ws) then
+    raise exception 'You are not a member of this workspace';
+  end if;
+  if next_payload is null or jsonb_typeof(next_payload) <> 'object' then
+    raise exception 'Workspace payload must be an object';
+  end if;
+  select * into current_row from public.workspace_state where workspace_id = ws for update;
+  if current_row.workspace_id is null then
+    insert into public.workspace_state (workspace_id, revision, payload, updated_at, updated_by)
+    values (ws, 1, next_payload, now(), auth.uid())
+    returning * into saved;
+    return saved;
+  end if;
+  if current_row.revision <> expected_revision then
+    raise exception 'Workspace was updated by someone else. Refresh and try again.';
+  end if;
+  update public.workspace_state
+  set revision = expected_revision + 1,
+      payload = next_payload,
+      updated_at = now(),
+      updated_by = auth.uid()
+  where workspace_id = ws
+  returning * into saved;
+  return saved;
+end;
+$$;
+
+create or replace function public.workspace_invite_code(ws uuid)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  code text;
+begin
+  if public.workspace_role(ws) not in ('admin', 'super_user') then
+    return null;
+  end if;
+  select invite_code into code from public.workspaces where id = ws;
+  return code;
+end;
+$$;
+
+create or replace function public.rename_workspace(ws uuid, workspace_name text)
+returns public.workspaces
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  updated public.workspaces;
+  next_name text := nullif(trim(workspace_name), '');
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in required';
+  end if;
+  if public.workspace_role(ws) not in ('admin', 'super_user') then
+    raise exception 'Only Admins and Super Users can rename the workspace';
+  end if;
+  if next_name is null then
+    raise exception 'Enter a workspace name';
+  end if;
+  update public.workspaces
+  set name = next_name
+  where id = ws
+  returning * into updated;
+  if updated.id is null then
+    raise exception 'Workspace not found';
+  end if;
+  return updated;
+end;
+$$;
+
+create or replace function public.update_own_display_name(ws uuid, member_name text)
+returns public.workspace_members
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  updated public.workspace_members;
+  next_name text := nullif(trim(member_name), '');
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in required';
+  end if;
+  if next_name is null then
+    raise exception 'Enter a display name';
+  end if;
+  update public.workspace_members
+  set display_name = next_name
+  where workspace_id = ws and user_id = auth.uid()
+  returning * into updated;
+  if updated.user_id is null then
+    raise exception 'Workspace membership not found';
+  end if;
+  return updated;
+end;
+$$;
 
 grant execute on function public.create_workspace(text, text, text) to authenticated;
 grant execute on function public.join_workspace(text, text, text) to authenticated;
+grant execute on function public.rename_workspace(uuid, text) to authenticated;
+grant execute on function public.update_own_display_name(uuid, text) to authenticated;
+grant execute on function public.save_workspace_state(uuid, integer, jsonb) to authenticated;
+grant execute on function public.workspace_invite_code(uuid) to authenticated;
 grant execute on function public.is_workspace_member(uuid) to authenticated;
 grant execute on function public.workspace_role(uuid) to authenticated;
 

@@ -51,7 +51,8 @@ export function SetupGuideModal({ onClose }: { onClose: () => void }) {
             <li>In Project Settings → API, copy the Project URL and the anon public key.</li>
             <li>Back in Strategy in Sync, choose Cloud Sync and paste those two values. You can also put them in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.</li>
             <li>Sign up with email and password. The first person who creates a workspace becomes Super User.</li>
-            <li>Open Settings → Team & Roles, copy the Invite Code, and send it to your partner or team. They join as Standard Employee.</li>
+            <li>Open Settings → Team & Roles, copy the Invite Code or Invite Link, and send it to your partner or team. They join as Standard Employee.</li>
+            <li>Super Users and Admins can rename the workspace in Team & Roles. Each person can update their Display Name there or in their profile.</li>
           </ol>
         </div>
       ) : null}

@@ -3,14 +3,16 @@ import { PERSONAS } from '../data'
 import { formatDayLabel, greetingFor, syncedLabel } from '../lib/time'
 import { useApp } from '../state/context'
 import { BunnyCharm } from './BunnyMarks'
+import { InstallAppControl } from './InstallAppControl'
 import { NotificationCenter } from './NotificationCenter'
 
 export function Header() {
-  const { state, persona, now, setMode, setMainTab, signOut, signInPersona, connection } = useApp()
+  const { state, persona, now, setMode, setMainTab, signOut, signInPersona, connection, workspaceLabel } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
   const signedInAt = state.session?.signedInAt ?? now
-  const firstName = persona?.firstName ?? state.session?.firstName ?? 'there'
-  const workspace = persona?.workspace === 'family' ? 'Rivera Household' : 'Northstar Ops'
+  const firstName = state.session?.firstName ?? persona?.firstName ?? 'there'
+  const displayName = state.session?.displayName ?? persona?.name ?? 'Account'
+  const workspace = workspaceLabel
 
   return (
     <header className="header">
@@ -54,6 +56,7 @@ export function Header() {
             <span className="mode-short">Power</span>
           </button>
         </div>
+        <InstallAppControl variant="header" />
         <NotificationCenter />
         <button
           className="icon-btn header-settings"
@@ -65,7 +68,7 @@ export function Header() {
         </button>
         <div className="account-menu">
           <button className="btn secondary" type="button" onClick={() => setMenuOpen((open) => !open)}>
-            {persona?.firstName ?? 'Account'}
+            {displayName}
           </button>
           {menuOpen ? (
             <div className="account-pop">

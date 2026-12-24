@@ -32,10 +32,10 @@ export function createSelfHostedAdapter(serverUrl: string): SyncAdapter {
         body: JSON.stringify(input),
       })
     },
-    async signIn(email, password) {
+    async signIn(email, password, displayName) {
       return request<AuthResult>(base, '/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, displayName }),
       })
     },
     async signOut(token) {
@@ -63,10 +63,27 @@ export function createSelfHostedAdapter(serverUrl: string): SyncAdapter {
       return result.workspace
     },
     async listMembers(token, workspaceId) {
-      return request<{ members: WorkspaceMember[]; inviteCode?: string }>(
+      return request<{ members: WorkspaceMember[]; inviteCode?: string; workspaceName?: string }>(
         base,
         `/api/workspaces/${workspaceId}/members`,
         {},
+        token,
+      )
+    },
+    async renameWorkspace(token, workspaceId, name) {
+      const result = await request<{ workspace: WorkspaceInfo }>(
+        base,
+        `/api/workspaces/${workspaceId}`,
+        { method: 'PATCH', body: JSON.stringify({ name }) },
+        token,
+      )
+      return result.workspace
+    },
+    async updateDisplayName(token, workspaceId, displayName) {
+      await request(
+        base,
+        `/api/workspaces/${workspaceId}/profile`,
+        { method: 'PATCH', body: JSON.stringify({ displayName }) },
         token,
       )
     },

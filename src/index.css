@@ -177,8 +177,77 @@ p {
 .login-page {
   min-height: 100vh;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto 1fr auto;
   padding: 14px 16px 20px;
+}
+
+.login-install {
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+  margin-top: 12px;
+}
+
+.secret-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.secret-toggle {
+  flex: 0 0 auto;
+}
+
+.install-banner,
+.invite-banner {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  background: var(--accent-soft);
+  border-radius: 14px;
+}
+
+.install-banner p,
+.invite-banner {
+  margin: 0;
+  color: var(--text);
+}
+
+.install-help {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.header-install {
+  white-space: nowrap;
+}
+
+.danger-zone {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+
+.btn.danger {
+  background: #b42318;
+  color: #fff;
+}
+
+[data-theme='dark'] .btn.danger {
+  background: #f97066;
+  color: #3b0d0d;
+}
+
+.install-pill,
+.install-badge {
+  cursor: pointer;
+}
+
+.install-badge {
+  cursor: default;
 }
 
 .login-top {
@@ -1255,8 +1324,8 @@ th {
     gap: 10px;
   }
 
-  .brand-copy {
-    display: none;
+  .brand-copy span {
+    display: block;
   }
 
   .welcome h1 {

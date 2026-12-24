@@ -76,6 +76,43 @@ export function emptyWorkspace(): WorkspaceData {
   return seedWorkspaceData()
 }
 
+export function blankWorkspaceData(workspaceName?: string): WorkspaceData {
+  return {
+    workspaceName,
+    clearedAt: Date.now(),
+    events: [],
+    leaveRequests: [],
+    checklists: [],
+    archivedChecklists: [],
+    archivedEvents: [],
+    archivedLeave: [],
+    archivedTasks: [],
+    resolvedHelp: [],
+    shiftSwaps: [],
+    tasks: [],
+    calendarDefaultPreset: 'all',
+    archivedChecklistItems: [],
+    knowledgePages: [],
+    archivedKnowledgePages: [],
+    purgedKnowledgeIds: [],
+    knowledgeCategories: seedKnowledgeCategories(),
+    overflowTasks: [],
+    helpTickets: [],
+    pointLedgers: [],
+    pointGifts: [],
+    notifications: [],
+    hobbyGroups: seedHobbyGroups(),
+    socialPosts: [],
+    shoutOuts: [],
+    eomPeriods: seedEomPeriods(),
+    eomVotes: [],
+    recurringPatterns: [],
+    patternExceptions: [],
+    reminderCheckoffs: [],
+    peopleProfiles: seedPeopleProfiles(),
+  }
+}
+
 export const DEFAULT_STATE: PersistedState = {
   theme: 'light',
   accent: 'forest',
@@ -434,13 +471,71 @@ function customToLive(entry: CustomChecklist, workspace: LiveChecklist['workspac
   }
 }
 
+function normalizeClearedWorkspace(raw: Partial<WorkspaceData>): WorkspaceData {
+  const archivedIds = new Set((raw.archivedKnowledgePages ?? []).map((page) => page.id))
+  const purgedIds = new Set(raw.purgedKnowledgeIds ?? [])
+  return {
+    workspaceName: raw.workspaceName,
+    clearedAt: raw.clearedAt,
+    events: (raw.events ?? []).map(normalizeEvent),
+    leaveRequests: raw.leaveRequests ?? [],
+    checklists: (raw.checklists ?? []).map((list) => ({
+      ...list,
+      items: list.items.map(normalizeChecklistItem),
+    })),
+    archivedChecklists: (raw.archivedChecklists ?? []).map((list) => ({
+      ...list,
+      items: list.items.map(normalizeChecklistItem),
+    })),
+    archivedEvents: (raw.archivedEvents ?? []).map((entry) => ({
+      ...normalizeEvent(entry),
+      archivedAt: entry.archivedAt,
+      archivedBy: entry.archivedBy,
+    })),
+    archivedLeave: raw.archivedLeave ?? [],
+    archivedTasks: (raw.archivedTasks ?? []).map(normalizeArchivedTask),
+    resolvedHelp: raw.resolvedHelp ?? [],
+    shiftSwaps: (raw.shiftSwaps ?? []).map(normalizeSwap),
+    tasks: (raw.tasks ?? []).map(normalizeTask),
+    calendarDefaultPreset: normalizePreset(raw.calendarDefaultPreset),
+    archivedChecklistItems: raw.archivedChecklistItems ?? [],
+    archivedKnowledgePages: (raw.archivedKnowledgePages ?? []).map((page) => ({
+      ...normalizeKnowledge(page),
+      archivedAt: page.archivedAt ?? Date.now(),
+      archivedBy: page.archivedBy ?? page.updatedBy ?? page.author,
+    })),
+    purgedKnowledgeIds: raw.purgedKnowledgeIds ?? [],
+    knowledgePages: (raw.knowledgePages ?? [])
+      .map(normalizeKnowledge)
+      .filter((page) => !archivedIds.has(page.id) && !purgedIds.has(page.id)),
+    knowledgeCategories: raw.knowledgeCategories?.length ? raw.knowledgeCategories : seedKnowledgeCategories(),
+    overflowTasks: (raw.overflowTasks ?? []).map(migrateOverflowDates),
+    helpTickets: (raw.helpTickets ?? []).map(migrateHelpDates),
+    pointLedgers: raw.pointLedgers ?? [],
+    pointGifts: raw.pointGifts ?? [],
+    notifications: (raw.notifications ?? []).map((entry) => ({ ...entry, read: Boolean(entry.read) })),
+    hobbyGroups: raw.hobbyGroups?.length ? raw.hobbyGroups : seedHobbyGroups(),
+    socialPosts: raw.socialPosts ?? [],
+    shoutOuts: raw.shoutOuts ?? [],
+    eomPeriods: raw.eomPeriods?.length ? raw.eomPeriods : seedEomPeriods(),
+    eomVotes: raw.eomVotes ?? [],
+    recurringPatterns: raw.recurringPatterns ?? [],
+    patternExceptions: raw.patternExceptions ?? [],
+    reminderCheckoffs: raw.reminderCheckoffs ?? [],
+    peopleProfiles: raw.peopleProfiles ?? seedPeopleProfiles(),
+  }
+}
+
 function normalizeWorkspace(
   raw: Partial<WorkspaceData> | undefined,
   accounts: Record<string, AccountSlice>,
   ptoDecisions: Record<string, AccountSlice['ptoDecisions'][string]>,
 ): WorkspaceData {
+  if (raw?.clearedAt) return normalizeClearedWorkspace(raw)
   const seed = seedWorkspaceData()
   const base: WorkspaceData = {
+    workspaceName: raw?.workspaceName,
+    clearedAt: raw?.clearedAt,
     events: (raw?.events ?? seed.events).map(normalizeEvent),
     leaveRequests: raw?.leaveRequests ?? seed.leaveRequests,
     checklists: (raw?.checklists ?? seed.checklists).map((list) => ({

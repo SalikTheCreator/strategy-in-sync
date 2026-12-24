@@ -38,6 +38,14 @@ export function isEmptyRemotePayload(payload: unknown): boolean {
 }
 
 export function mergeWorkspaceData(local: WorkspaceData, remote: Partial<WorkspaceData> | WorkspaceData): WorkspaceData {
+  const localCleared = local.clearedAt ?? 0
+  const remoteCleared = remote.clearedAt ?? 0
+  if (remoteCleared > localCleared) {
+    return { ...local, ...remote, clearedAt: remoteCleared } as WorkspaceData
+  }
+  if (localCleared > remoteCleared) {
+    return local
+  }
   const next: WorkspaceData = { ...local, ...remote }
   const arrayKeys: (keyof WorkspaceData)[] = [
     'events',

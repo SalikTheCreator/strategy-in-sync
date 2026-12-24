@@ -3,6 +3,7 @@ import { STORAGE_MODES } from '../data'
 import { useApp } from '../state/context'
 import type { StorageMode } from '../types'
 import { BackupPanel } from './BackupPanel'
+import { SecretField } from './SecretField'
 import { SetupGuideModal } from './SetupGuideModal'
 
 export function ConnectPanel({ variant }: { variant: 'login' | 'settings' }) {
@@ -17,13 +18,15 @@ export function ConnectPanel({ variant }: { variant: 'login' | 'settings' }) {
     liveSignIn,
     createLiveWorkspace,
     joinLiveWorkspace,
+    prefillInviteCode,
+    workspaceLabel,
   } = useApp()
   const [guideOpen, setGuideOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
-  const [workspaceName, setWorkspaceName] = useState('Northstar Ops')
-  const [inviteCode, setInviteCode] = useState('')
+  const [workspaceName, setWorkspaceName] = useState(state.storageMode === 'device' ? 'Northstar Ops' : '')
+  const [inviteCode, setInviteCode] = useState(prefillInviteCode)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -79,44 +82,38 @@ export function ConnectPanel({ variant }: { variant: 'login' | 'settings' }) {
 
       {mode === 'cloud' ? (
         <div className="stack">
-          <div className="field">
-            <label htmlFor={`${variant}-sb-url`}>Supabase Project URL</label>
-            <input
-              id={`${variant}-sb-url`}
-              value={connection.supabaseUrl}
-              onChange={(event) => setConnectionField('supabaseUrl', event.target.value)}
-              placeholder="https://YOUR-PROJECT.supabase.co"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor={`${variant}-sb-key`}>Supabase Anon Key</label>
-            <input
-              id={`${variant}-sb-key`}
-              value={connection.supabaseAnonKey}
-              onChange={(event) => setConnectionField('supabaseAnonKey', event.target.value)}
-              placeholder="Paste the anon public key"
-            />
-          </div>
+          <SecretField
+            id={`${variant}-sb-url`}
+            label="Supabase Project URL"
+            value={connection.supabaseUrl}
+            onChange={(value) => setConnectionField('supabaseUrl', value)}
+            placeholder="https://YOUR-PROJECT.supabase.co"
+          />
+          <SecretField
+            id={`${variant}-sb-key`}
+            label="Supabase Anon Key"
+            value={connection.supabaseAnonKey}
+            onChange={(value) => setConnectionField('supabaseAnonKey', value)}
+            placeholder="Paste the anon public key"
+          />
         </div>
       ) : null}
 
       {mode === 'local-network' ? (
-        <div className="field">
-          <label htmlFor={`${variant}-server`}>Server URL</label>
-          <input
-            id={`${variant}-server`}
-            value={connection.serverUrl}
-            onChange={(event) => setConnectionField('serverUrl', event.target.value)}
-            placeholder="http://192.168.1.50:4789"
-          />
-        </div>
+        <SecretField
+          id={`${variant}-server`}
+          label="Self-Hosted Server URL"
+          value={connection.serverUrl}
+          onChange={(value) => setConnectionField('serverUrl', value)}
+          placeholder="http://192.168.1.50:4789"
+        />
       ) : null}
 
       {live && signedIn && variant === 'settings' ? (
         <div className="item-card">
           <h3>Connected workspace</h3>
           <p className="muted">
-            Signed in as {state.session?.displayName} · {connection.workspaceName || 'Workspace'}
+            Signed in as {state.session?.displayName} · {workspaceLabel}
             {connection.status === 'live' ? ' · Live sync' : ''}
           </p>
           <p className="muted">Invite teammates from Settings → Team & Roles. Use Export below if you also want a JSON backup.</p>
@@ -172,7 +169,11 @@ export function ConnectPanel({ variant }: { variant: 'login' | 'settings' }) {
               <input
                 id={`${variant}-ws`}
                 value={workspaceName}
-                onChange={(event) => setWorkspaceName(event.target.value)}
+                onChange={(event) => {
+                  setWorkspaceName(event.target.value)
+                  setConnectionField('workspaceName', event.target.value)
+                }}
+                placeholder="Workspace name"
               />
             </div>
             <div className="field">
@@ -192,7 +193,8 @@ export function ConnectPanel({ variant }: { variant: 'login' | 'settings' }) {
               disabled={Boolean(busy)}
               onClick={() =>
                 void run('Signing up…', async () => {
-                  await liveSignUp({ email, password, displayName, workspaceName, inviteCode })
+                  if (!displayName.trim()) throw new Error('Enter a display name.')
+                  await liveSignUp({ email, password, displayName: displayName.trim(), workspaceName: workspaceName.trim(), inviteCode })
                 })
               }
             >
@@ -204,7 +206,7 @@ export function ConnectPanel({ variant }: { variant: 'login' | 'settings' }) {
               disabled={Boolean(busy)}
               onClick={() =>
                 void run('Signing in…', async () => {
-                  await liveSignIn(email, password)
+                  await liveSignIn(email, password, displayName)
                 })
               }
             >

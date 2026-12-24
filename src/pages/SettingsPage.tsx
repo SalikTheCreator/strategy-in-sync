@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { BunnyCharmRow } from '../components/BunnyMarks'
+import { ClearWorkspaceModal } from '../components/ClearWorkspaceModal'
 import { ConnectPanel } from '../components/ConnectPanel'
+import { InstallAppControl } from '../components/InstallAppControl'
 import { TeamRolesPanel } from '../components/TeamRolesPanel'
 import { ACCENT_PRESETS, SESSION_TIMEOUTS } from '../data'
 import { isLiveSyncMode } from '../lib/permissions'
@@ -53,6 +55,9 @@ export function SettingsPage() {
     setDemoAllAccess,
     notificationPrefs,
     setNotificationPref,
+    workspaceLabel,
+    canClearWorkspace,
+    updateDisplayName,
   } = useApp()
   const sub = state.subTabs.settings ?? 'storage'
   const sessionLocked = !can('canEditSessionPolicy')
@@ -60,6 +65,10 @@ export function SettingsPage() {
   const [pushStatus, setPushStatus] = useState(
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   )
+  const [clearOpen, setClearOpen] = useState(false)
+  const [displayNameDraft, setDisplayNameDraft] = useState(state.session?.displayName ?? persona?.name ?? '')
+  const [displayBusy, setDisplayBusy] = useState(false)
+  const [displayError, setDisplayError] = useState('')
 
   return (
     <section className="panel">
@@ -69,7 +78,7 @@ export function SettingsPage() {
             Settings <BunnyCharmRow kinds={['kitty', 'heart', 'star']} />
           </h2>
           <p>
-            Signed in as {persona?.name ?? state.session?.displayName}. Changes save on this device.
+            Signed in as {state.session?.displayName ?? persona?.name} · {workspaceLabel}. Changes save on this device.
           </p>
         </div>
       </div>
@@ -77,11 +86,51 @@ export function SettingsPage() {
       {sub === 'storage' ? (
         <div className="settings-grid">
           <ConnectPanel variant="settings" />
+          {canClearWorkspace ? (
+            <div className="item-card danger-zone">
+              <h3>Start Fresh (Clear Workspace Data)</h3>
+              <p className="muted">
+                Clear sample and test items from {workspaceLabel} while keeping your account, members, roles, and Invite
+                Code.
+              </p>
+              <button className="btn danger" type="button" onClick={() => setClearOpen(true)}>
+                Clear Workspace Data…
+              </button>
+            </div>
+          ) : null}
+          {clearOpen ? <ClearWorkspaceModal onClose={() => setClearOpen(false)} /> : null}
         </div>
       ) : null}
 
       {sub === 'session' ? (
         <div className="settings-grid">
+          <div className="item-card">
+            <h3>Display Name</h3>
+            <p className="muted">This name appears in the greeting, account badge, and People Profile.</p>
+            <div className="field">
+              <label htmlFor="settings-display-name">Display Name</label>
+              <input
+                id="settings-display-name"
+                value={displayNameDraft}
+                onChange={(event) => setDisplayNameDraft(event.target.value)}
+              />
+            </div>
+            {displayError ? <p className="form-error">{displayError}</p> : null}
+            <button
+              className="btn"
+              type="button"
+              disabled={displayBusy}
+              onClick={() => {
+                setDisplayBusy(true)
+                setDisplayError('')
+                void updateDisplayName(displayNameDraft)
+                  .catch((err: unknown) => setDisplayError(err instanceof Error ? err.message : 'Could not save display name.'))
+                  .finally(() => setDisplayBusy(false))
+              }}
+            >
+              Save Display Name
+            </button>
+          </div>
           <p className="muted">
             Session timeout follows the device and role. Shared PCs expire quickly; a personal device can stay signed in.
           </p>
@@ -172,6 +221,13 @@ export function SettingsPage() {
                 Dark
               </button>
             </div>
+          </div>
+          <div>
+            <h3 className="settings-heading">Install App</h3>
+            <p className="muted" style={{ marginBottom: 8 }}>
+              Add Strategy in Sync to your taskbar or home screen and open it in its own app window.
+            </p>
+            <InstallAppControl variant="settings" />
           </div>
           <div>
             <p className="muted" style={{ marginBottom: 8 }}>

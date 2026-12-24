@@ -62,7 +62,7 @@ export type AppContextValue = {
   setDemoAllAccess: (enabled: boolean) => void
   connection: SyncConnection
   members: WorkspaceMember[]
-  setConnectionField: (key: 'supabaseUrl' | 'supabaseAnonKey' | 'serverUrl', value: string) => void
+  setConnectionField: (key: 'supabaseUrl' | 'supabaseAnonKey' | 'serverUrl' | 'workspaceName', value: string) => void
   testConnection: () => Promise<boolean>
   liveSignUp: (input: {
     email: string
@@ -71,7 +71,14 @@ export type AppContextValue = {
     workspaceName?: string
     inviteCode?: string
   }) => Promise<void>
-  liveSignIn: (email: string, password: string) => Promise<void>
+  liveSignIn: (email: string, password: string, displayName?: string) => Promise<void>
+  inviteWelcome: boolean
+  prefillInviteCode: string
+  workspaceLabel: string
+  canClearWorkspace: boolean
+  clearWorkspaceData: () => Promise<void>
+  renameWorkspace: (name: string) => Promise<void>
+  updateDisplayName: (displayName: string) => Promise<void>
   createLiveWorkspace: (name: string) => Promise<void>
   joinLiveWorkspace: (inviteCode: string) => Promise<void>
   refreshMembers: () => Promise<void>

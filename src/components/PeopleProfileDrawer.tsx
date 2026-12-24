@@ -134,9 +134,19 @@ export function PeopleProfileDrawer() {
 }
 
 function ProfileEditor({ profile, onSave }: { profile: PeopleProfile; onSave: (profile: PeopleProfile) => void }) {
+  const { updateDisplayName } = useApp()
   const [draft, setDraft] = useState(profile)
+  const [displayName, setDisplayName] = useState(profile.name)
   return (
     <div className="stack" style={{ marginTop: 10 }}>
+      <div className="field">
+        <label htmlFor="profile-display-name">Display Name</label>
+        <input
+          id="profile-display-name"
+          value={displayName}
+          onChange={(event) => setDisplayName(event.target.value)}
+        />
+      </div>
       <div className="field">
         <label htmlFor="profile-bio">Status / Bio</label>
         <input id="profile-bio" value={draft.bio} onChange={(event) => setDraft({ ...draft, bio: event.target.value })} />
@@ -161,7 +171,13 @@ function ProfileEditor({ profile, onSave }: { profile: PeopleProfile; onSave: (p
           ))}
         </select>
       </div>
-      <button className="btn" type="button" onClick={() => onSave({ ...draft, updatedAt: Date.now() })}>
+      <button
+        className="btn"
+        type="button"
+        onClick={() => {
+          void updateDisplayName(displayName).then(() => onSave({ ...draft, name: displayName.trim() || draft.name, updatedAt: Date.now() }))
+        }}
+      >
         Save profile
       </button>
     </div>

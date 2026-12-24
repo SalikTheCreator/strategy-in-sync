@@ -32,8 +32,10 @@ Use this when two or more people need the same workspace and you are happy to us
 7. Click **Test Connection**.
 8. Enter your name, email, and a password with at least 8 characters, then click **Sign Up**.
 9. The first person who creates a workspace becomes **Super User**.
-10. Open **Settings → Team & Roles**, click **Copy Invite Code**, and send that code to your partner or team.
-11. The other person chooses Cloud Sync, signs up or signs in, enters the Invite Code, and joins as a **Standard Employee**.
+10. Open **Settings → Team & Roles**, click **Copy Invite Code** or **Copy Invite Link**, and send that to your partner or team.
+11. The other person chooses Cloud Sync, signs up or signs in, enters the Invite Code, and joins as a **Standard Employee**. An invite link fills in the connection details and Invite Code automatically when the Project URL is a Cloud Sync address.
+12. Super Users and Admins can rename the workspace in **Settings → Team & Roles**. Anyone can update their Display Name there or in their People Profile.
+13. If this Cloud Sync project was created earlier, paste `supabase/schema.sql` into the SQL editor again so workspace rename, display-name updates, invite-code protection, and safer workspace saves are added.
 
 Live updates appear for everyone in the workspace without refreshing the page.
 
