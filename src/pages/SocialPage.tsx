@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
 import { Modal } from '../components/Modal'
 import { TEAMMATES } from '../data'
+import { PersonName } from '../components/PersonName'
 import { GIFT_ALLOWANCE, giftRemaining, weekKey } from '../lib/checklistSync'
 import { compressedImageFromFile, imageFilesFromTransfer } from '../lib/imagePaste'
 import { isSocialEvent, postEventLabel, rsvpOf, rsvpSummary } from '../lib/social'
@@ -195,7 +196,7 @@ export function SocialPage() {
                 <div className="row-between">
                   <div>
                     <p className="leader-rank">#{index + 1}</p>
-                    <h3>{entry.name}</h3>
+                    <h3><PersonName name={entry.name} /></h3>
                   </div>
                   <strong>{entry.earned} pts</strong>
                 </div>
@@ -338,7 +339,7 @@ export function SocialPage() {
                     <span className="tag">{group?.name ?? 'Club'}</span>
                   </div>
                   <p className="muted">
-                    {post.author} · {formatStamp(post.createdAt)}
+                    <PersonName name={post.author} /> · {formatStamp(post.createdAt)}
                   </p>
                   <p style={{ marginTop: 8 }}>{post.body}</p>
                   {post.photoUrl ? <img className="social-photo" src={post.photoUrl} alt={post.title} /> : null}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { coverageProjection, findPersona, hoursBetween, PERSONAS, swapProjection, timeoutById } from '../data'
 import {
   draftIsDirty,
@@ -8,12 +8,26 @@ import {
   OVERFLOW_BASE_POINTS,
   weekKey,
 } from '../lib/checklistSync'
-import { can as canDo, isDemoOverride, roleFor } from '../lib/permissions'
+import { can as canDo, effectiveDemoAllAccess, isDemoOverride, isLiveSyncMode, ROLE_LABELS, roleFor } from '../lib/permissions'
 import { normalizeNotificationPrefs } from '../lib/notifications'
-import { accountKey, emptyAccount, loadState, newId, saveState } from '../lib/storage'
+import { accountKey, emptyAccount, emptyWorkspace, loadState, newId, restoreDemoWorkspace, saveState, snapshotDemoWorkspace } from '../lib/storage'
 import { addDays, isoDate } from '../lib/time'
 import { blocksToBody, emptyKnowledgeDraft, knowledgeCategoryForHelp, normalizeBlocks } from '../lib/knowledge'
 import { mentionNames, parseMentions, reminderNotifications, tabForWork } from '../lib/workDates'
+import { canEditPattern } from '../lib/recurrence'
+import {
+  buildBackup,
+  createSelfHostedAdapter,
+  createSupabaseAdapter,
+  downloadBackup,
+  loadConnection,
+  loadToken,
+  isEmptyRemotePayload,
+  mergeWorkspaceData,
+  saveConnection,
+  saveToken,
+} from '../lib/sync'
+import type { SyncAdapter } from '../lib/sync/types'
 import type {
   AccountSlice,
   AppNotification,
@@ -51,6 +65,10 @@ import type {
   WorkKind,
   WorkspaceData,
   WorkspaceKind,
+  RoleId,
+  StorageMode,
+  SyncConnection,
+  WorkspaceMember,
 } from '../types'
 import { AppContext, type AppContextValue } from './context'
 
@@ -77,7 +95,7 @@ function personaFromSession(session: Session | null): Persona | null {
       email: session.email,
       username: session.email,
       roleLabel: session.roleLabel,
-      role: session.workspace === 'family' ? 'personal' : 'employee',
+      role: session.role ?? (session.workspace === 'family' ? 'personal' : 'employee'),
       title: 'Workspace member',
       defaultMode: 'simple',
       workspace: session.workspace,
@@ -266,12 +284,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [knowledgeSession, setKnowledgeSession] = useState<KnowledgeSession | null>(null)
   const [knowledgePrefill, setKnowledgePrefill] = useState<KnowledgeDraft | null>(null)
   const [socialFocus, setSocialFocus] = useState<string | null>(null)
+  const [profileName, setProfileName] = useState<string | null>(null)
+  const [connection, setConnection] = useState<SyncConnection>(() => loadConnection())
+  const [members, setMembers] = useState<WorkspaceMember[]>([])
+  const applyingRemote = useRef(false)
+  const saveTimer = useRef<number | null>(null)
+  const tokenRef = useRef(loadToken())
+  const lastAppliedRevision = useRef(0)
+  const lastSavedJson = useRef('')
+  const stopSyncRef = useRef<(() => void) | null>(null)
+  const workspaceRef = useRef(state.workspaceData)
+  useEffect(() => {
+    workspaceRef.current = state.workspaceData
+  }, [state.workspaceData])
 
   const expired = Boolean(state.session && sessionExpired(state.session, now))
   const liveSession = expired ? null : state.session
-  const persona = personaFromSession(liveSession)
+  const persona = useMemo(() => personaFromSession(liveSession), [liveSession])
   const liveSlice = sliceFor(state, liveSession, persona?.defaultMode ?? 'simple')
   const role = roleFor(persona, liveSession)
+  const demoOpen = effectiveDemoAllAccess(state.storageMode, state.demoAllAccess)
+
+  const adapterFor = useCallback(
+    (mode: StorageMode, current: SyncConnection): SyncAdapter | null => {
+      if (mode === 'local-network') return createSelfHostedAdapter(current.serverUrl)
+      if (mode === 'cloud') {
+        try {
+          return createSupabaseAdapter(current.supabaseUrl, current.supabaseAnonKey)
+        } catch {
+          return null
+        }
+      }
+      return null
+    },
+    [],
+  )
 
   useEffect(() => {
     if (!liveSession || !persona) return
@@ -293,7 +340,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         },
       }
     })
-  }, [liveSession, persona, state.workspaceData.helpTickets, state.workspaceData.overflowTasks, state.workspaceData.tasks])
+  }, [liveSession, persona?.name, persona?.workspace, state.workspaceData.helpTickets, state.workspaceData.overflowTasks, state.workspaceData.tasks])
 
   useEffect(() => {
     saveState(expired ? { ...state, session: null } : state)
@@ -313,7 +360,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [state.accent, state.design, state.theme])
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    const timer = window.setInterval(() => setNow(Date.now()), 10_000)
     return () => window.clearInterval(timer)
   }, [])
 
@@ -370,8 +417,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [liveSession, updateSlice])
 
   const allowed = useCallback(
-    (permission: Permission) => canDo(role, permission, state.demoAllAccess),
-    [role, state.demoAllAccess],
+    (permission: Permission) => canDo(role, permission, demoOpen),
+    [role, demoOpen],
   )
 
   const signInPersona = useCallback((id: PersonaId, timeoutId?: SessionTimeoutId) => {
@@ -445,6 +492,304 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [signInPersona],
   )
 
+  const patchConnection = useCallback((patch: Partial<SyncConnection>) => {
+    setConnection((current) => {
+      const next = { ...current, ...patch }
+      const unchanged = (Object.keys(patch) as (keyof SyncConnection)[]).every((key) => current[key] === next[key])
+      if (unchanged) return current
+      saveConnection(next)
+      return next
+    })
+  }, [])
+
+  const applyLiveSession = useCallback(
+    (input: {
+      userId: string
+      email: string
+      displayName: string
+      role: RoleId
+      workspaceId: string
+      workspaceName: string
+      inviteCode?: string
+      token: string
+    }) => {
+      tokenRef.current = input.token
+      saveToken(input.token)
+      const stamp = Date.now()
+      const firstName = input.displayName.split(/\s+/)[0] || 'Member'
+      setState((current) => {
+        const session: Session = {
+          personaId: 'custom',
+          displayName: input.displayName,
+          firstName,
+          email: input.email,
+          roleLabel: ROLE_LABELS[input.role],
+          workspace: 'team',
+          signedInAt: stamp,
+          lastActiveAt: stamp,
+          timeoutId: current.sessionTimeout,
+          userId: input.userId,
+          workspaceId: input.workspaceId,
+          role: input.role,
+        }
+        const key = currentKey(session)
+        const slice = current.accounts[key] ?? emptyAccount(input.role === 'employee' ? 'simple' : 'power')
+        return withSlice({ ...current, session, demoAllAccess: false }, session, { ...slice, mainTab: 'checklists' })
+      })
+      patchConnection({
+        workspaceId: input.workspaceId,
+        workspaceName: input.workspaceName,
+        inviteCode: input.inviteCode ?? '',
+        status: 'connecting',
+        error: '',
+      })
+    },
+    [patchConnection],
+  )
+
+  const pullRemoteState = useCallback(async () => {
+    const adapter = adapterFor(state.storageMode, connection)
+    const token = tokenRef.current
+    if (!adapter?.loadState || !token || !connection.workspaceId) return
+    const remote = await adapter.loadState(token, connection.workspaceId)
+    const payload = remote.payload as Partial<WorkspaceData>
+    if (isEmptyRemotePayload(payload)) {
+      if (adapter.saveState) {
+        const saved = await adapter.saveState(token, connection.workspaceId, remote.revision, workspaceRef.current)
+        lastAppliedRevision.current = saved.revision
+        lastSavedJson.current = JSON.stringify(workspaceRef.current)
+        patchConnection({
+          lastRevision: saved.revision,
+          lastSyncedAt: Date.now(),
+          status: 'live',
+          error: '',
+        })
+      }
+      return
+    }
+    if (remote.revision <= lastAppliedRevision.current) {
+      patchConnection({ status: 'live', error: '' })
+      return
+    }
+    applyingRemote.current = true
+    lastAppliedRevision.current = remote.revision
+    setState((current) => ({
+      ...current,
+      workspaceData: mergeWorkspaceData(current.workspaceData, payload),
+    }))
+    lastSavedJson.current = JSON.stringify(mergeWorkspaceData(workspaceRef.current, payload))
+    window.setTimeout(() => {
+      applyingRemote.current = false
+    }, 80)
+    patchConnection({
+      lastRevision: remote.revision,
+      lastSyncedAt: Date.now(),
+      status: 'live',
+      error: '',
+    })
+  }, [adapterFor, connection.workspaceId, connection.serverUrl, connection.supabaseUrl, connection.supabaseAnonKey, patchConnection, state.storageMode])
+
+  const refreshMembers = useCallback(async () => {
+    const adapter = adapterFor(state.storageMode, connection)
+    const token = tokenRef.current
+    if (!adapter?.listMembers || !token || !connection.workspaceId) return
+    const result = await adapter.listMembers(token, connection.workspaceId)
+    setMembers((current) => (JSON.stringify(current) === JSON.stringify(result.members) ? current : result.members))
+    if (result.inviteCode) patchConnection({ inviteCode: result.inviteCode })
+    const me = result.members.find((entry) => entry.userId === liveSession?.userId)
+    if (me && liveSession && me.role !== liveSession.role) {
+      setState((current) =>
+        current.session
+          ? { ...current, session: { ...current.session, role: me.role, roleLabel: ROLE_LABELS[me.role] } }
+          : current,
+      )
+    }
+  }, [adapterFor, connection, liveSession, patchConnection, state.storageMode])
+
+  const testConnection = useCallback(async () => {
+    const adapter = adapterFor(state.storageMode, connection)
+    if (!adapter?.health) return false
+    try {
+      const ok = await adapter.health()
+      patchConnection({ status: ok ? 'idle' : 'error', error: ok ? '' : 'Could not reach that backend.' })
+      return ok
+    } catch (error) {
+      patchConnection({ status: 'error', error: error instanceof Error ? error.message : 'Connection failed.' })
+      return false
+    }
+  }, [adapterFor, connection, patchConnection, state.storageMode])
+
+  const liveSignUp = useCallback(
+    async (input: {
+      email: string
+      password: string
+      displayName: string
+      workspaceName?: string
+      inviteCode?: string
+    }) => {
+      const adapter = adapterFor(state.storageMode, connection)
+      if (!adapter?.signUp) throw new Error('Choose Cloud Sync or Self-Hosted first.')
+      const result = await adapter.signUp(input)
+      const workspace = result.workspace ?? result.workspaces?.[0]
+      if (!workspace) throw new Error('Signed up, but no workspace was returned.')
+      applyLiveSession({
+        userId: result.user.id,
+        email: result.user.email,
+        displayName: result.user.displayName || input.displayName,
+        role: result.role ?? workspace.role ?? (input.inviteCode ? 'employee' : 'super_user'),
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+        inviteCode: workspace.inviteCode,
+        token: result.token,
+      })
+    },
+    [adapterFor, applyLiveSession, connection, state.storageMode],
+  )
+
+  const liveSignIn = useCallback(
+    async (email: string, password: string) => {
+      const adapter = adapterFor(state.storageMode, connection)
+      if (!adapter?.signIn) throw new Error('Choose Cloud Sync or Self-Hosted first.')
+      const result = await adapter.signIn(email, password)
+      let workspace = result.workspaces?.[0] ?? result.workspace
+      if (!workspace && adapter.createWorkspace) {
+        workspace = await adapter.createWorkspace(result.token, connection.workspaceName || 'Northstar Ops', result.user.displayName, result.user.email)
+      }
+      if (!workspace) throw new Error('No workspace found. Create one or join with an invite code.')
+      applyLiveSession({
+        userId: result.user.id,
+        email: result.user.email,
+        displayName: result.user.displayName,
+        role: workspace.role ?? 'employee',
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+        inviteCode: workspace.inviteCode,
+        token: result.token,
+      })
+    },
+    [adapterFor, applyLiveSession, connection, state.storageMode],
+  )
+
+  const createLiveWorkspace = useCallback(
+    async (name: string) => {
+      const adapter = adapterFor(state.storageMode, connection)
+      const token = tokenRef.current
+      if (!adapter?.createWorkspace || !token || !liveSession) throw new Error('Sign in first.')
+      const workspace = await adapter.createWorkspace(token, name, liveSession.displayName, liveSession.email)
+      applyLiveSession({
+        userId: liveSession.userId ?? '',
+        email: liveSession.email,
+        displayName: liveSession.displayName,
+        role: 'super_user',
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+        inviteCode: workspace.inviteCode,
+        token,
+      })
+    },
+    [adapterFor, applyLiveSession, connection, liveSession, state.storageMode],
+  )
+
+  const joinLiveWorkspace = useCallback(
+    async (inviteCode: string) => {
+      const adapter = adapterFor(state.storageMode, connection)
+      const token = tokenRef.current
+      if (!adapter?.joinWorkspace || !token || !liveSession) throw new Error('Sign in first.')
+      const workspace = await adapter.joinWorkspace(token, inviteCode, liveSession.displayName, liveSession.email)
+      applyLiveSession({
+        userId: liveSession.userId ?? '',
+        email: liveSession.email,
+        displayName: liveSession.displayName,
+        role: workspace.role ?? 'employee',
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+        inviteCode: workspace.inviteCode,
+        token,
+      })
+    },
+    [adapterFor, applyLiveSession, connection, liveSession, state.storageMode],
+  )
+
+  const changeMemberRole = useCallback(
+    async (userId: string, nextRole: RoleId) => {
+      const adapter = adapterFor(state.storageMode, connection)
+      const token = tokenRef.current
+      if (!adapter?.setMemberRole || !token || !connection.workspaceId) return
+      await adapter.setMemberRole(token, connection.workspaceId, userId, nextRole)
+      await refreshMembers()
+    },
+    [adapterFor, connection, refreshMembers, state.storageMode],
+  )
+
+  const removeMember = useCallback(
+    async (userId: string) => {
+      const adapter = adapterFor(state.storageMode, connection)
+      const token = tokenRef.current
+      if (!adapter?.removeMember || !token || !connection.workspaceId) return
+      await adapter.removeMember(token, connection.workspaceId, userId)
+      await refreshMembers()
+    },
+    [adapterFor, connection, refreshMembers, state.storageMode],
+  )
+
+  useEffect(() => {
+    saveConnection(connection)
+  }, [connection])
+
+  useEffect(() => {
+    if (!isLiveSyncMode(state.storageMode) || !liveSession?.workspaceId || !tokenRef.current) return
+    let cancelled = false
+    void (async () => {
+      try {
+        await pullRemoteState()
+        if (!cancelled) await refreshMembers()
+      } catch (error) {
+        if (!cancelled) {
+          patchConnection({ status: 'error', error: error instanceof Error ? error.message : 'Sync failed.' })
+        }
+      }
+    })()
+    const adapter = adapterFor(state.storageMode, connection)
+    const stop = adapter?.subscribe?.(tokenRef.current, liveSession.workspaceId, () => {
+      if (!tokenRef.current) return
+      void pullRemoteState()
+      void refreshMembers()
+    })
+    stopSyncRef.current = stop ?? null
+    return () => {
+      cancelled = true
+      stop?.()
+      if (stopSyncRef.current === stop) stopSyncRef.current = null
+    }
+  }, [adapterFor, connection.workspaceId, liveSession?.workspaceId, patchConnection, pullRemoteState, refreshMembers, state.storageMode])
+
+  useEffect(() => {
+    if (!isLiveSyncMode(state.storageMode) || !liveSession?.workspaceId || applyingRemote.current) return
+    const adapter = adapterFor(state.storageMode, connection)
+    const token = tokenRef.current
+    if (!adapter?.saveState || !token) return
+    const serialized = JSON.stringify(state.workspaceData)
+    if (serialized === lastSavedJson.current) return
+    if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      if (applyingRemote.current) return
+      patchConnection({ status: 'saving' })
+      void adapter
+        .saveState!(token, liveSession.workspaceId!, connection.lastRevision, state.workspaceData)
+        .then((saved) => {
+          lastSavedJson.current = serialized
+          lastAppliedRevision.current = saved.revision
+          patchConnection({ lastRevision: saved.revision, lastSyncedAt: Date.now(), status: 'live', error: '' })
+        })
+        .catch((error: unknown) => {
+          patchConnection({ status: 'error', error: error instanceof Error ? error.message : 'Could not save.' })
+        })
+    }, 400)
+    return () => {
+      if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    }
+  }, [adapterFor, connection.lastRevision, connection.serverUrl, connection.supabaseAnonKey, connection.supabaseUrl, connection.workspaceId, liveSession?.workspaceId, patchConnection, state.storageMode, state.workspaceData])
+
   const value = useMemo<AppContextValue>(() => {
     const viewState: PersistedState = {
       ...state,
@@ -472,7 +817,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAccent: (accent) => setState((current) => ({ ...current, accent })),
       setDesign: (design) => setState((current) => ({ ...current, design })),
       setMode: (mode) => updateSlice((slice) => ({ ...slice, mode })),
-      setStorageMode: (storageMode) => setState((current) => ({ ...current, storageMode })),
+      setStorageMode: (storageMode) => {
+        if (!isLiveSyncMode(state.storageMode) && isLiveSyncMode(storageMode)) {
+          snapshotDemoWorkspace(state)
+        }
+        setState((current) => {
+          const returningLocal = isLiveSyncMode(current.storageMode) && !isLiveSyncMode(storageMode)
+          if (returningLocal) {
+            const snapshot = restoreDemoWorkspace()
+            lastAppliedRevision.current = 0
+            lastSavedJson.current = ''
+            return {
+              ...current,
+              storageMode,
+              demoAllAccess: snapshot?.demoAllAccess !== false,
+              workspaceData: snapshot?.workspaceData ?? emptyWorkspace(),
+              accounts: snapshot?.accounts ?? current.accounts,
+            }
+          }
+          return {
+            ...current,
+            storageMode,
+            demoAllAccess: isLiveSyncMode(storageMode) ? false : current.demoAllAccess,
+          }
+        })
+        patchConnection({
+          mode: storageMode,
+          status: isLiveSyncMode(storageMode) ? 'idle' : 'local',
+          error: '',
+        })
+      },
       setSessionTimeout: (sessionTimeout) => {
         if (!allowed('canEditSessionPolicy')) return
         setState((current) => ({
@@ -483,7 +857,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
             : current.session,
         }))
       },
-      setDemoAllAccess: (demoAllAccess) => setState((current) => ({ ...current, demoAllAccess })),
+      setDemoAllAccess: (demoAllAccess) =>
+        setState((current) => ({
+          ...current,
+          demoAllAccess: isLiveSyncMode(current.storageMode) ? false : demoAllAccess,
+        })),
+      connection,
+      members,
+      setConnectionField: (key, value) => patchConnection({ [key]: value }),
+      testConnection,
+      liveSignUp,
+      liveSignIn,
+      createLiveWorkspace,
+      joinLiveWorkspace,
+      refreshMembers,
+      changeMemberRole,
+      removeMember,
+      setTeamLabel: (teamId, label) =>
+        setState((current) => ({ ...current, teamLabels: { ...current.teamLabels, [teamId]: label } })),
+      exportWorkspace: () => downloadBackup(buildBackup(connection.workspaceName || 'Northstar Ops', state.workspaceData)),
+      importWorkspace: (workspaceData) => setState((current) => ({ ...current, workspaceData })),
       setMainTab: (mainTab: MainTabId) => {
         const dirty = Object.values(liveSlice.checklistDrafts ?? {}).some((draft) => draftIsDirty(draft))
         if (dirty && liveSlice.mainTab === 'checklists' && mainTab !== 'checklists') {
@@ -526,7 +919,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       signInPersona,
       signInCustom,
-      signOut: () => setState((current) => ({ ...current, session: null })),
+      signOut: () => {
+        stopSyncRef.current?.()
+        stopSyncRef.current = null
+        const adapter = adapterFor(state.storageMode, connection)
+        const token = tokenRef.current
+        tokenRef.current = ''
+        saveToken('')
+        if (adapter?.signOut && token) void adapter.signOut(token)
+        setMembers([])
+        setState((current) => ({ ...current, session: null }))
+      },
       toggleChecklistItem: (itemId) =>
         updateSlice((slice) => ({
           ...slice,
@@ -785,7 +1188,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const demoOverride = isDemoOverride(
           role,
           'canApprovePTO',
-          state.demoAllAccess,
+          demoOpen,
           liveSession?.displayName,
           currentLeave?.person,
         )
@@ -1023,8 +1426,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const overtime = offer.exceedsCap || Boolean(offer.kind === 'swap' && offer.posterExceedsCap)
         if (decision === 'approved' && overtime && !note.trim()) return
         const demoOverride =
-          isDemoOverride(role, 'canApproveSwap', state.demoAllAccess, liveSession?.displayName, offer.name) ||
-          isDemoOverride(role, 'canApproveSwap', state.demoAllAccess, liveSession?.displayName, swap.person)
+          isDemoOverride(role, 'canApproveSwap', demoOpen, liveSession?.displayName, offer.name) ||
+          isDemoOverride(role, 'canApproveSwap', demoOpen, liveSession?.displayName, swap.person)
         updateWorkspace((workspace, session) => {
           const current = workspace.shiftSwaps.find((entry) => entry.id === swapId)
           if (!current) return workspace
@@ -1715,6 +2118,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setToast({ message: 'Day wrapped up. Unfinished items rolled to tomorrow.', undo: false })
       },
       completeSyncedItem: (item) => {
+        if (item.origin === 'reminder' && item.sourceId) {
+          const date = item.dueDate ?? isoDate(new Date())
+          updateWorkspace((workspace, session) => {
+            const id = `${item.sourceId}:${date}:${session.displayName}`
+            const existing = (workspace.reminderCheckoffs ?? []).some((entry) => entry.id === id)
+            return {
+              ...workspace,
+              reminderCheckoffs: existing
+                ? (workspace.reminderCheckoffs ?? []).filter((entry) => entry.id !== id)
+                : [...(workspace.reminderCheckoffs ?? []), { id, patternId: item.sourceId!, date, owner: session.displayName, doneAt: Date.now() }],
+            }
+          })
+          return
+        }
         if (!item.sourceId) return
         if (item.origin === 'active-work') {
           updateWorkspace((workspace, session) => ({
@@ -2837,6 +3254,111 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast,
       showToast: (message) => setToast({ message, undo: false }),
       dismissToast: () => setToast(null),
+      profileName,
+      openProfile: (name) => setProfileName(name),
+      closeProfile: () => setProfileName(null),
+      savePeopleProfile: (profile) => {
+        updateWorkspace((workspace) => {
+          const others = (workspace.peopleProfiles ?? []).filter((entry) => entry.name !== profile.name)
+          return { ...workspace, peopleProfiles: [...others, { ...profile, id: profile.name, updatedAt: Date.now() }] }
+        })
+      },
+      saveRecurringPattern: (draft, id) => {
+        const patternId = id ?? newId('pat')
+        updateWorkspace((workspace, session) => {
+          if (!canEditPattern(role, session.displayName, draft.owner, demoOpen)) return workspace
+          const stamp = Date.now()
+          const next = {
+            id: patternId,
+            title: draft.title.trim(),
+            kind: draft.kind,
+            repeat: draft.repeat,
+            weekdays: draft.weekdays,
+            startDate: draft.startDate,
+            startTime: draft.startTime,
+            endTime: draft.kind === 'reminder' ? draft.startTime : draft.endTime,
+            untilCancelled: draft.untilCancelled,
+            endDate: draft.untilCancelled ? undefined : draft.endDate || undefined,
+            visibility: draft.visibility,
+            owner: draft.owner || session.displayName,
+            workspace: session.workspace,
+            createdAt: workspace.recurringPatterns?.find((entry) => entry.id === patternId)?.createdAt ?? stamp,
+            updatedAt: stamp,
+            createdBy: workspace.recurringPatterns?.find((entry) => entry.id === patternId)?.createdBy ?? session.displayName,
+          }
+          const others = (workspace.recurringPatterns ?? []).filter((entry) => entry.id !== patternId)
+          return { ...workspace, recurringPatterns: [...others, next] }
+        })
+        return patternId
+      },
+      archiveRecurringPattern: (id) => {
+        updateWorkspace((workspace, session) => {
+          const pattern = (workspace.recurringPatterns ?? []).find((entry) => entry.id === id)
+          if (!pattern || !canEditPattern(role, session.displayName, pattern.owner, demoOpen)) return workspace
+          return {
+            ...workspace,
+            recurringPatterns: (workspace.recurringPatterns ?? []).map((entry) =>
+              entry.id === id ? { ...entry, archived: true, updatedAt: Date.now() } : entry,
+            ),
+          }
+        })
+      },
+      savePatternException: (input) => {
+        updateWorkspace((workspace, session) => {
+          const pattern = (workspace.recurringPatterns ?? []).find((entry) => entry.id === input.patternId)
+          if (!pattern || !canEditPattern(role, session.displayName, pattern.owner, demoOpen)) return workspace
+          const id = `${input.patternId}:${input.date}`
+          const others = (workspace.patternExceptions ?? []).filter((entry) => entry.id !== id)
+          return {
+            ...workspace,
+            patternExceptions: [
+              ...others,
+              {
+                id,
+                patternId: input.patternId,
+                date: input.date,
+                skip: input.skip,
+                startTime: input.startTime,
+                endTime: input.endTime,
+                title: input.title,
+                updatedAt: Date.now(),
+                updatedBy: session.displayName,
+              },
+            ],
+          }
+        })
+      },
+      toggleReminderCheckoff: (patternId, date) => {
+        updateWorkspace((workspace, session) => {
+          const id = `${patternId}:${date}:${session.displayName}`
+          const existing = (workspace.reminderCheckoffs ?? []).some((entry) => entry.id === id)
+          return {
+            ...workspace,
+            reminderCheckoffs: existing
+              ? (workspace.reminderCheckoffs ?? []).filter((entry) => entry.id !== id)
+              : [...(workspace.reminderCheckoffs ?? []), { id, patternId, date, owner: session.displayName, doneAt: Date.now() }],
+          }
+        })
+      },
+      fireReminderAlert: (title, body) => {
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          notifications: [
+            {
+              id: newId('ntf'),
+              recipient: session.displayName,
+              category: 'reminders',
+              title,
+              body,
+              createdAt: Date.now(),
+              read: false,
+              tab: 'checklists',
+              subTab: 'today',
+            },
+            ...(workspace.notifications ?? []),
+          ],
+        }))
+      },
       purgeArchived: (kind, id) => {
         if (!allowed('canPurgeArchive')) return
         updateWorkspace((workspace) => {
@@ -2867,7 +3389,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
       },
     }
-  }, [allowed, knowledgePrefill, knowledgeSession, lastArchive, liveSession, liveSlice, now, pendingNav, persona, role, signInCustom, signInPersona, socialFocus, state, toast, updateSlice, updateWorkspace, workFocus])
+  }, [adapterFor, allowed, changeMemberRole, connection, createLiveWorkspace, demoOpen, joinLiveWorkspace, knowledgePrefill, knowledgeSession, lastArchive, liveSignIn, liveSignUp, liveSession, liveSlice, members, now, patchConnection, pendingNav, persona, profileName, refreshMembers, removeMember, role, signInCustom, signInPersona, socialFocus, state, testConnection, toast, updateSlice, updateWorkspace, workFocus])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }

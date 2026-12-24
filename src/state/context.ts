@@ -37,6 +37,11 @@ import type {
   AccentId,
   DesignId,
   WorkspaceMode,
+  SyncConnection,
+  WorkspaceMember,
+  WorkspaceData,
+  RecurringPatternDraft,
+  PeopleProfile,
 } from '../types'
 
 export type AppContextValue = {
@@ -55,6 +60,26 @@ export type AppContextValue = {
   setStorageMode: (mode: StorageMode) => void
   setSessionTimeout: (timeout: SessionTimeoutId) => void
   setDemoAllAccess: (enabled: boolean) => void
+  connection: SyncConnection
+  members: WorkspaceMember[]
+  setConnectionField: (key: 'supabaseUrl' | 'supabaseAnonKey' | 'serverUrl', value: string) => void
+  testConnection: () => Promise<boolean>
+  liveSignUp: (input: {
+    email: string
+    password: string
+    displayName: string
+    workspaceName?: string
+    inviteCode?: string
+  }) => Promise<void>
+  liveSignIn: (email: string, password: string) => Promise<void>
+  createLiveWorkspace: (name: string) => Promise<void>
+  joinLiveWorkspace: (inviteCode: string) => Promise<void>
+  refreshMembers: () => Promise<void>
+  changeMemberRole: (userId: string, role: RoleId) => Promise<void>
+  removeMember: (userId: string) => Promise<void>
+  setTeamLabel: (teamId: string, label: string) => void
+  exportWorkspace: () => void
+  importWorkspace: (workspaceData: WorkspaceData) => void
   setMainTab: (tab: MainTabId) => void
   setSubTab: (tab: MainTabId, sub: string) => void
   pendingNav: { mainTab?: MainTabId; subTab?: string } | null
@@ -163,6 +188,15 @@ export type AppContextValue = {
   showToast: (message: string) => void
   dismissToast: () => void
   purgeArchived: (kind: 'checklist' | 'event' | 'leave' | 'task' | 'help' | 'knowledge', id: string) => void
+  profileName: string | null
+  openProfile: (name: string) => void
+  closeProfile: () => void
+  savePeopleProfile: (profile: PeopleProfile) => void
+  saveRecurringPattern: (draft: RecurringPatternDraft, id?: string) => string
+  archiveRecurringPattern: (id: string) => void
+  savePatternException: (input: { patternId: string; date: string; skip: boolean; startTime?: string; endTime?: string; title?: string }) => void
+  toggleReminderCheckoff: (patternId: string, date: string) => void
+  fireReminderAlert: (title: string, body: string) => void
 }
 
 export const AppContext = createContext<AppContextValue | null>(null)

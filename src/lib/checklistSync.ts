@@ -35,6 +35,7 @@ export function sourceLabel(origin: ChecklistItem['origin']): string {
   if (origin === 'help') return 'From Ask for Help'
   if (origin === 'mention') return '@Mention'
   if (origin === 'social') return 'From Social'
+  if (origin === 'reminder') return 'Recurring reminder'
   return 'Personal'
 }
 

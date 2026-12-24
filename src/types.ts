@@ -2,11 +2,11 @@ export type Theme = 'light' | 'dark'
 export type AccentId = 'forest' | 'slate' | 'charcoal'
 export type DesignId = 'classic' | 'compact' | 'studio' | 'bunny'
 export type WorkspaceMode = 'simple' | 'power'
-export type StorageMode = 'device' | 'cloud' | 'local-network'
+export type StorageMode = 'device' | 'cloud' | 'local-network' | 'shared-folder'
 export type SessionTimeoutId = '15m' | '8h' | '7d' | '30d'
 export type PersonaId = 'maya' | 'elena' | 'alex'
 export type WorkspaceKind = 'team' | 'family'
-export type RoleId = 'employee' | 'manager' | 'admin' | 'personal'
+export type RoleId = 'employee' | 'manager' | 'admin' | 'super_user' | 'personal'
 export type Priority = 'P1' | 'P2' | 'P3' | 'P4'
 export type Category =
   | 'Potential Failure'
@@ -28,7 +28,7 @@ export type EventScope =
 export type EventCategory = 'System Outage' | 'Meeting' | 'Deadline' | 'Birthday' | 'PTO / Leave' | 'Holiday' | 'Milestone' | 'Task'
 export type EntryType = 'Event' | 'Holiday' | 'PTO / Leave' | 'Deadline' | 'Milestone' | 'Task'
 export type EventVisibility = 'Shared Now' | 'Private (Only Me)' | 'Scheduled Publish'
-export type CalendarPreset = 'all' | 'big' | 'pto' | 'holidays' | 'private' | 'deadlines'
+export type CalendarPreset = 'all' | 'big' | 'pto' | 'holidays' | 'private' | 'deadlines' | 'schedules'
 export type SwapStatus = 'open' | 'offered' | 'pending-poster' | 'approved' | 'denied'
 export type ShiftRequestType = 'cover' | 'swap' | 'either'
 export type TaskStatus = 'active' | 'blocked' | 'done'
@@ -50,6 +50,14 @@ export type Permission =
   | 'canDelegateWork'
   | 'canEditSessionPolicy'
   | 'canCloseEomVoting'
+  | 'canInviteMembers'
+  | 'canRemoveMembers'
+  | 'canAssignRoles'
+  | 'canPromoteAdmins'
+  | 'canConfigureTeams'
+  | 'canManageSync'
+  | 'canExportBackup'
+  | 'canOverridePolicies'
 export type MainTabId =
   | 'checklists'
   | 'calendar'
@@ -95,9 +103,36 @@ export type Session = {
   signedInAt: number
   lastActiveAt: number
   timeoutId: SessionTimeoutId
+  userId?: string
+  workspaceId?: string
+  role?: RoleId
 }
 
-export type ChecklistOrigin = 'personal' | 'active-work' | 'overflow' | 'help' | 'mention' | 'social'
+export type WorkspaceMember = {
+  userId: string
+  email: string
+  displayName: string
+  role: RoleId
+  joinedAt: number
+}
+
+export type SyncStatus = 'idle' | 'local' | 'connecting' | 'live' | 'saving' | 'error' | 'offline'
+
+export type SyncConnection = {
+  mode: StorageMode
+  supabaseUrl: string
+  supabaseAnonKey: string
+  serverUrl: string
+  workspaceId: string
+  workspaceName: string
+  inviteCode: string
+  lastRevision: number
+  lastSyncedAt: number
+  status: SyncStatus
+  error: string
+}
+
+export type ChecklistOrigin = 'personal' | 'active-work' | 'overflow' | 'help' | 'mention' | 'social' | 'reminder'
 
 export type KnowledgeLinkKind = 'task' | 'help' | 'overflow'
 
@@ -105,7 +140,7 @@ export type SocialRsvp = 'going' | 'interested'
 
 export type WorkKind = 'task' | 'overflow' | 'help'
 
-export type NotificationCategory = 'mentions' | 'update' | 'deadlines' | 'pto' | 'overflow' | 'knowledge' | 'activity'
+export type NotificationCategory = 'mentions' | 'update' | 'deadlines' | 'pto' | 'overflow' | 'knowledge' | 'activity' | 'reminders'
 
 export type CategoryNotificationPrefs = {
   bell: boolean
@@ -535,6 +570,88 @@ export type PointLedger = {
   weekKey: string
 }
 
+export type RecurrenceKind = 'work' | 'reminder'
+export type RepeatRule = 'once' | 'daily' | 'weekly' | 'biweekly' | 'monthly'
+export type PatternVisibility = 'Private (Only Me)' | 'Shared'
+
+export type RecurringPattern = {
+  id: string
+  title: string
+  kind: RecurrenceKind
+  repeat: RepeatRule
+  weekdays: number[]
+  startDate: string
+  startTime: string
+  endTime: string
+  untilCancelled: boolean
+  endDate?: string
+  visibility: PatternVisibility
+  owner: string
+  workspace: WorkspaceKind
+  archived?: boolean
+  createdAt: number
+  updatedAt: number
+  createdBy: string
+}
+
+export type PatternException = {
+  id: string
+  patternId: string
+  date: string
+  skip: boolean
+  startTime?: string
+  endTime?: string
+  title?: string
+  updatedAt: number
+  updatedBy: string
+}
+
+export type ReminderCheckoff = {
+  id: string
+  patternId: string
+  date: string
+  owner: string
+  doneAt: number
+}
+
+export type PeopleProfile = {
+  id: string
+  name: string
+  role: RoleId
+  team: TeamId
+  timeZone: string
+  bio: string
+  updatedAt: number
+}
+
+export type PatternOccurrence = {
+  id: string
+  patternId: string
+  date: string
+  title: string
+  kind: RecurrenceKind
+  startTime: string
+  endTime: string
+  visibility: PatternVisibility
+  owner: string
+  exception: boolean
+  skip: boolean
+}
+
+export type RecurringPatternDraft = {
+  title: string
+  kind: RecurrenceKind
+  repeat: RepeatRule
+  weekdays: number[]
+  startDate: string
+  startTime: string
+  endTime: string
+  untilCancelled: boolean
+  endDate: string
+  visibility: PatternVisibility
+  owner: string
+}
+
 export type PointGift = {
   id: string
   from: string
@@ -693,6 +810,10 @@ export type WorkspaceData = {
   shoutOuts: ShoutOut[]
   eomPeriods: EomPeriod[]
   eomVotes: EomVote[]
+  recurringPatterns: RecurringPattern[]
+  patternExceptions: PatternException[]
+  reminderCheckoffs: ReminderCheckoff[]
+  peopleProfiles: PeopleProfile[]
 }
 
 export type AccountSlice = {
@@ -725,6 +846,7 @@ export type PersistedState = {
   accounts: Record<string, AccountSlice>
   workspaceData: WorkspaceData
   checklistDrafts: Record<string, ChecklistDraftState>
+  teamLabels: Record<string, string>
 }
 
 export type EventDraft = {

@@ -8,6 +8,7 @@ export const NOTIFICATION_CATEGORIES: { id: NotificationCategory; label: string;
   { id: 'overflow', label: 'Overflow & Points', checklist: false },
   { id: 'knowledge', label: 'Knowledge Updates', checklist: false },
   { id: 'activity', label: 'Task & Help Activity', checklist: false },
+  { id: 'reminders', label: 'Timed Reminders', checklist: true },
 ]
 
 export const NOTIFICATION_FILTERS: { id: 'all' | NotificationCategory; label: string }[] = [
@@ -18,6 +19,7 @@ export const NOTIFICATION_FILTERS: { id: 'all' | NotificationCategory; label: st
   { id: 'pto', label: 'PTO & Swaps' },
   { id: 'knowledge', label: 'Knowledge' },
   { id: 'activity', label: 'Activity' },
+  { id: 'reminders', label: 'Reminders' },
 ]
 
 function categoryDefaults(checklist: boolean): CategoryNotificationPrefs {
@@ -33,6 +35,7 @@ export function defaultNotificationPrefs(): NotificationPrefs {
     overflow: categoryDefaults(false),
     knowledge: categoryDefaults(false),
     activity: categoryDefaults(false),
+    reminders: categoryDefaults(true),
   }
 }
 

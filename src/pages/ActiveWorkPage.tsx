@@ -265,7 +265,7 @@ function TaskForm({
 }
 
 export function ActiveWorkPage() {
-  const { state, persona, role, now, can, addTask, updateTask, moveTask, addWorkNote, archiveTask, delegateWork, setSubTab, workFocus, clearWorkFocus } =
+  const { state, persona, role, now, can, addTask, updateTask, moveTask, addWorkNote, archiveTask, delegateWork, setSubTab, workFocus, clearWorkFocus, openProfile } =
     useApp()
   const delegateOverride = isDemoOverride(role, 'canDelegateWork', state.demoAllAccess)
   const family = persona?.workspace === 'family'
@@ -486,9 +486,9 @@ export function ActiveWorkPage() {
               <WorkDatePills item={task} today={today} />
               <div className="assignee-row">
                 {task.assignees.map((name) => (
-                  <span key={name} className="assignee-chip" title={name}>
+                  <button key={name} className="assignee-chip" title={name} type="button" onClick={() => openProfile(name)}>
                     {initials(name)}
-                  </span>
+                  </button>
                 ))}
               </div>
               {task.delegatedBy && task.delegatedNames?.length ? (

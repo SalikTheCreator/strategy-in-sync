@@ -18,7 +18,9 @@ import type {
   OverflowTask,
   PointGift,
   PointLedger,
+  PeopleProfile,
   Persona,
+  RecurringPattern,
   ResolvedHelp,
   EomPeriod,
   HobbyGroup,
@@ -44,9 +46,26 @@ export const SESSION_TIMEOUTS: SessionTimeoutOption[] = [
 ]
 
 export const STORAGE_MODES = [
-  { id: 'device' as const, label: 'This Device Only' },
-  { id: 'cloud' as const, label: 'Cloud Sync' },
-  { id: 'local-network' as const, label: 'Local Network' },
+  {
+    id: 'device' as const,
+    label: 'Local / Demo Mode',
+    hint: 'Zero setup. Instant offline use or 1-click demo personas.',
+  },
+  {
+    id: 'cloud' as const,
+    label: 'Cloud Sync',
+    hint: 'Free hosted backend. Sign in with email and share an invite code.',
+  },
+  {
+    id: 'local-network' as const,
+    label: 'Self-Hosted / LAN',
+    hint: 'Run a private server on your PC, home Wi-Fi, or Tailscale.',
+  },
+  {
+    id: 'shared-folder' as const,
+    label: 'Shared Folder / Backup',
+    hint: 'Export and import a JSON copy for Drive, Dropbox, or Syncthing.',
+  },
 ]
 
 export const ACCENT_PRESETS = [
@@ -100,6 +119,7 @@ export const CALENDAR_PRESETS = [
   { id: 'holidays' as const, label: 'Holidays' },
   { id: 'private' as const, label: 'Private Only' },
   { id: 'deadlines' as const, label: 'Deadlines & Updates' },
+  { id: 'schedules' as const, label: 'Schedules & Reminders' },
 ]
 
 export const STAFF_HOURS: StaffHours[] = [
@@ -252,6 +272,7 @@ export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = 
   calendar: [],
   schedule: [
     { id: 'sheet', label: 'Schedule Sheet' },
+    { id: 'availability', label: 'Team Availability' },
     { id: 'pto', label: 'PTO & Leave' },
     { id: 'swaps', label: 'Shift Swaps' },
     { id: 'approvals', label: 'Approvals' },
@@ -293,6 +314,7 @@ export const FAMILY_SUB_TABS: Record<string, { id: string; label: string }[]> = 
     { id: 'appearance', label: 'Appearance' },
     { id: 'workspace', label: 'Workspace Mode' },
     { id: 'permissions', label: 'Permissions' },
+    { id: 'team', label: 'Team & Roles' },
     { id: 'notifications', label: 'Notifications' },
   ],
 }
@@ -308,6 +330,7 @@ export const SUB_TABS: Record<string, { id: string; label: string }[]> = {
   calendar: [],
   schedule: [
     { id: 'sheet', label: 'Schedule Sheet' },
+    { id: 'availability', label: 'Team Availability' },
     { id: 'pto', label: 'PTO & Leave' },
     { id: 'swaps', label: 'Shift Swaps' },
     { id: 'approvals', label: 'Approvals' },
@@ -349,6 +372,7 @@ export const SUB_TABS: Record<string, { id: string; label: string }[]> = {
     { id: 'appearance', label: 'Appearance' },
     { id: 'workspace', label: 'Workspace Mode' },
     { id: 'permissions', label: 'Permissions' },
+    { id: 'team', label: 'Team & Roles' },
     { id: 'notifications', label: 'Notifications' },
   ],
 }
@@ -1895,7 +1919,148 @@ export function seedWorkspaceData(): WorkspaceData {
     shoutOuts: seedShoutOuts(),
     eomPeriods: seedEomPeriods(),
     eomVotes: [],
+    recurringPatterns: seedRecurringPatterns(),
+    patternExceptions: seedPatternExceptions(),
+    reminderCheckoffs: [],
+    peopleProfiles: seedPeopleProfiles(),
   }
+}
+
+const PATTERN_STAMP = Date.parse('2026-12-01T08:00:00')
+
+export function seedRecurringPatterns(): RecurringPattern[] {
+  return [
+    {
+      id: 'pat-maya-shift',
+      title: 'Maya — Weekday Shift',
+      kind: 'work',
+      repeat: 'weekly',
+      weekdays: [1, 2, 3, 4, 5],
+      startDate: '2026-12-01',
+      startTime: '09:00',
+      endTime: '17:00',
+      untilCancelled: true,
+      visibility: 'Shared',
+      owner: 'Maya Chen',
+      workspace: 'team',
+      createdAt: PATTERN_STAMP,
+      updatedAt: PATTERN_STAMP,
+      createdBy: 'Maya Chen',
+    },
+    {
+      id: 'pat-maya-meds',
+      title: 'Take medication',
+      kind: 'reminder',
+      repeat: 'daily',
+      weekdays: [],
+      startDate: '2026-12-01',
+      startTime: '09:00',
+      endTime: '09:00',
+      untilCancelled: true,
+      visibility: 'Private (Only Me)',
+      owner: 'Maya Chen',
+      workspace: 'team',
+      createdAt: PATTERN_STAMP,
+      updatedAt: PATTERN_STAMP,
+      createdBy: 'Maya Chen',
+    },
+    {
+      id: 'pat-elena-shift',
+      title: 'Elena — Manager Shift',
+      kind: 'work',
+      repeat: 'weekly',
+      weekdays: [1, 2, 3, 4, 5],
+      startDate: '2026-12-01',
+      startTime: '08:00',
+      endTime: '16:00',
+      untilCancelled: true,
+      visibility: 'Shared',
+      owner: 'Elena Torres',
+      workspace: 'team',
+      createdAt: PATTERN_STAMP,
+      updatedAt: PATTERN_STAMP,
+      createdBy: 'Elena Torres',
+    },
+    {
+      id: 'pat-devon-shift',
+      title: 'Devon — Incident Desk',
+      kind: 'work',
+      repeat: 'weekly',
+      weekdays: [2, 3, 4, 5, 6],
+      startDate: '2026-12-01',
+      startTime: '10:00',
+      endTime: '18:00',
+      untilCancelled: true,
+      visibility: 'Shared',
+      owner: 'Devon Brooks',
+      workspace: 'team',
+      createdAt: PATTERN_STAMP,
+      updatedAt: PATTERN_STAMP,
+      createdBy: 'Elena Torres',
+    },
+    {
+      id: 'pat-priya-shift',
+      title: 'Priya — Work Board',
+      kind: 'work',
+      repeat: 'weekly',
+      weekdays: [1, 2, 3, 4],
+      startDate: '2026-12-01',
+      startTime: '09:00',
+      endTime: '15:00',
+      untilCancelled: true,
+      visibility: 'Shared',
+      owner: 'Priya Patel',
+      workspace: 'team',
+      createdAt: PATTERN_STAMP,
+      updatedAt: PATTERN_STAMP,
+      createdBy: 'Elena Torres',
+    },
+    {
+      id: 'pat-jordan-shift',
+      title: 'Jordan — Admin Coverage',
+      kind: 'work',
+      repeat: 'weekly',
+      weekdays: [1, 3, 5],
+      startDate: '2026-12-01',
+      startTime: '09:00',
+      endTime: '17:00',
+      untilCancelled: true,
+      visibility: 'Shared',
+      owner: 'Jordan Lee',
+      workspace: 'team',
+      createdAt: PATTERN_STAMP,
+      updatedAt: PATTERN_STAMP,
+      createdBy: 'Jordan Lee',
+    },
+  ]
+}
+
+export function seedPatternExceptions() {
+  return [
+    {
+      id: 'pat-maya-shift:2026-12-31',
+      patternId: 'pat-maya-shift',
+      date: '2026-12-31',
+      skip: false,
+      startTime: '10:00',
+      endTime: '16:00',
+      title: 'Maya — Short Thursday',
+      updatedAt: PATTERN_STAMP,
+      updatedBy: 'Maya Chen',
+    },
+  ]
+}
+
+export function seedPeopleProfiles(): PeopleProfile[] {
+  return [
+    { id: 'Maya Chen', name: 'Maya Chen', role: 'employee', team: 'timekeeping', timeZone: 'America/Indiana/Indianapolis', bio: 'Weekday timekeeping coverage.', updatedAt: PATTERN_STAMP },
+    { id: 'Elena Torres', name: 'Elena Torres', role: 'manager', team: 'management', timeZone: 'America/Indiana/Indianapolis', bio: 'Shift manager for Northstar Ops.', updatedAt: PATTERN_STAMP },
+    { id: 'Devon Brooks', name: 'Devon Brooks', role: 'employee', team: 'incidents', timeZone: 'America/Los_Angeles', bio: 'Incident desk, Pacific hours.', updatedAt: PATTERN_STAMP },
+    { id: 'Priya Patel', name: 'Priya Patel', role: 'employee', team: 'workboard', timeZone: 'America/Indiana/Indianapolis', bio: 'Work board and follow-ups.', updatedAt: PATTERN_STAMP },
+    { id: 'Jordan Lee', name: 'Jordan Lee', role: 'admin', team: 'management', timeZone: 'America/Chicago', bio: 'Workspace admin and coverage.', updatedAt: PATTERN_STAMP },
+    { id: 'Samira Vance', name: 'Samira Vance', role: 'employee', team: 'incidents', timeZone: 'America/New_York', bio: 'Incident support.', updatedAt: PATTERN_STAMP },
+    { id: 'Alex Rivera', name: 'Alex Rivera', role: 'personal', team: 'company', timeZone: 'America/Indiana/Indianapolis', bio: 'Household workspace.', updatedAt: PATTERN_STAMP },
+  ]
 }
 
 const SOCIAL_STAMP = Date.parse('2026-12-22T18:30:00')

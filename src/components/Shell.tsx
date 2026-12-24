@@ -11,6 +11,8 @@ import { SocialPage } from '../pages/SocialPage'
 import { useApp } from '../state/context'
 import { Header } from './Header'
 import { BottomTabs, MainTabs, SubTabs } from './Nav'
+import { PeopleProfileDrawer } from './PeopleProfileDrawer'
+import { ReminderAlertHost } from './ReminderAlertHost'
 
 export function Shell() {
   const { state, toast, dismissToast, undoLastArchive } = useApp()
@@ -18,6 +20,8 @@ export function Shell() {
 
   return (
     <div className="shell">
+      <ReminderAlertHost />
+      <PeopleProfileDrawer />
       <Header />
       <MainTabs />
       <SubTabs tab={tab} />

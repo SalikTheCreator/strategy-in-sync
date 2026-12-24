@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from 'react'
 import { BunnyCharm } from './BunnyMarks'
-import { PERSONAS, SESSION_TIMEOUTS, STORAGE_MODES } from '../data'
+import { ConnectPanel } from './ConnectPanel'
+import { PERSONAS, SESSION_TIMEOUTS } from '../data'
 import { useApp } from '../state/context'
 import type { SessionTimeoutId } from '../types'
 
 export function LoginScreen() {
-  const { state, toggleTheme, setStorageMode, setSessionTimeout, signInPersona, signInCustom } = useApp()
+  const { state, toggleTheme, setSessionTimeout, signInPersona, signInCustom } = useApp()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [passkey, setPasskey] = useState(false)
   const [error, setError] = useState('')
+  const localish = state.storageMode === 'device' || state.storageMode === 'shared-folder'
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -55,118 +57,111 @@ export function LoginScreen() {
           <h2>
             Sign in <BunnyCharm kind="boba" />
           </h2>
-          <p className="lede">Use a Northstar Ops demo account, or jump in with one click.</p>
+          <p className="lede">
+            {localish
+              ? 'Use a Northstar Ops demo account, or jump in with one click.'
+              : 'Connect a live workspace, then sign up or sign in with email and password.'}
+          </p>
 
-          <form onSubmit={onSubmit}>
-            <div className="field">
-              <label htmlFor="username">Username / Email</label>
-              <input
-                id="username"
-                autoComplete="username"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="maya.chen@northstarops.example"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="password">Password</label>
-              <input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Any password for this demo"
-              />
-            </div>
+          <ConnectPanel variant="login" />
 
-            <div className="row-between" style={{ marginBottom: 14 }}>
-              <button
-                className="toggle"
-                type="button"
-                aria-pressed={passkey}
-                onClick={() => setPasskey((value) => !value)}
-              >
-                {passkey ? 'Passkey / 2FA preview on' : 'Passkey / 2FA preview'}
-              </button>
-              <span className="muted" style={{ fontSize: 12 }}>
-                {passkey ? 'Ready on this device' : 'Optional'}
-              </span>
-            </div>
-
-            <div className="field">
-              <label>Trusted Device Session Timeout</label>
-              <div className="timeout-grid">
-                {SESSION_TIMEOUTS.map((option) => (
-                  <button
-                    key={option.id}
-                    className="choice"
-                    type="button"
-                    aria-pressed={state.sessionTimeout === option.id}
-                    onClick={() => setSessionTimeout(option.id as SessionTimeoutId)}
-                  >
-                    <strong>{option.label}</strong>
-                    <span>{option.hint}</span>
-                  </button>
-                ))}
+          {localish ? (
+            <form onSubmit={onSubmit}>
+              <div className="field">
+                <label htmlFor="username">Username / Email</label>
+                <input
+                  id="username"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="maya.chen@northstarops.example"
+                />
               </div>
-            </div>
-
-            <div className="field">
-              <label>Connection / Storage Mode</label>
-              <div className="pill-row">
-                {STORAGE_MODES.map((mode) => (
-                  <button
-                    key={mode.id}
-                    className="storage-pill"
-                    type="button"
-                    aria-pressed={state.storageMode === mode.id}
-                    onClick={() => setStorageMode(mode.id)}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
+              <div className="field">
+                <label htmlFor="password">Password</label>
+                <input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Any password for this demo"
+                />
               </div>
-            </div>
 
-            {error ? <p className="form-error">{error}</p> : null}
-
-            <button className="btn full" type="submit">
-              Sign in
-            </button>
-          </form>
-
-          <div className="demo-block">
-            <h3>1-Click Demo Sign-In</h3>
-            <div className="demo-list">
-              {PERSONAS.map((persona) => (
+              <div className="row-between" style={{ marginBottom: 14 }}>
                 <button
-                  key={persona.id}
-                  className="demo-btn"
+                  className="toggle"
                   type="button"
-                  onClick={() => signInPersona(persona.id, state.sessionTimeout)}
+                  aria-pressed={passkey}
+                  onClick={() => setPasskey((value) => !value)}
                 >
-                  <span>
-                    <strong>
-                      {persona.id === 'maya'
-                        ? 'Everyday Employee (Maya Chen)'
-                        : persona.id === 'elena'
-                          ? 'Team Manager (Elena Torres)'
-                          : 'Personal / Family Mode (Alex)'}
-                    </strong>
-                    <span>
-                      {persona.id === 'maya'
-                        ? 'Lands in Simple Mode'
-                        : persona.id === 'elena'
-                          ? 'Lands in Power-User / Manager Mode'
-                          : 'Personal and family workspace'}
-                    </span>
-                  </span>
-                  <span>Enter</span>
+                  {passkey ? 'Passkey / 2FA preview on' : 'Passkey / 2FA preview'}
                 </button>
-              ))}
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {passkey ? 'Ready on this device' : 'Optional'}
+                </span>
+              </div>
+
+              <div className="field">
+                <label>Trusted Device Session Timeout</label>
+                <div className="timeout-grid">
+                  {SESSION_TIMEOUTS.map((option) => (
+                    <button
+                      key={option.id}
+                      className="choice"
+                      type="button"
+                      aria-pressed={state.sessionTimeout === option.id}
+                      onClick={() => setSessionTimeout(option.id as SessionTimeoutId)}
+                    >
+                      <strong>{option.label}</strong>
+                      <span>{option.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {error ? <p className="form-error">{error}</p> : null}
+
+              <button className="btn full" type="submit">
+                Sign in
+              </button>
+            </form>
+          ) : null}
+
+          {localish ? (
+            <div className="demo-block">
+              <h3>1-Click Demo Sign-In</h3>
+              <div className="demo-list">
+                {PERSONAS.map((persona) => (
+                  <button
+                    key={persona.id}
+                    className="demo-btn"
+                    type="button"
+                    onClick={() => signInPersona(persona.id, state.sessionTimeout)}
+                  >
+                    <span>
+                      <strong>
+                        {persona.id === 'maya'
+                          ? 'Everyday Employee (Maya Chen)'
+                          : persona.id === 'elena'
+                            ? 'Team Manager (Elena Torres)'
+                            : 'Personal / Family Mode (Alex)'}
+                      </strong>
+                      <span>
+                        {persona.id === 'maya'
+                          ? 'Lands in Simple Mode'
+                          : persona.id === 'elena'
+                            ? 'Lands in Power-User / Manager Mode'
+                            : 'Personal and family workspace'}
+                      </span>
+                    </span>
+                    <span>Enter</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
         </section>
       </div>
     </div>

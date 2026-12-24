@@ -6,7 +6,7 @@ import { BunnyCharm } from './BunnyMarks'
 import { NotificationCenter } from './NotificationCenter'
 
 export function Header() {
-  const { state, persona, now, setMode, setMainTab, signOut, signInPersona } = useApp()
+  const { state, persona, now, setMode, setMainTab, signOut, signInPersona, connection } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
   const signedInAt = state.session?.signedInAt ?? now
   const firstName = persona?.firstName ?? state.session?.firstName ?? 'there'
@@ -33,7 +33,17 @@ export function Header() {
       </div>
 
       <div className="header-actions">
-        <span className="sync-status">{syncedLabel(signedInAt, now)}</span>
+        <span className={`sync-status ${connection.status === 'live' ? 'live' : ''}`}>
+          {state.storageMode === 'cloud' || state.storageMode === 'local-network'
+            ? connection.status === 'live'
+              ? 'Live sync'
+              : connection.status === 'saving'
+                ? 'Saving…'
+                : connection.status === 'error'
+                  ? 'Sync error'
+                  : 'Connecting…'
+            : syncedLabel(signedInAt, now)}
+        </span>
         <div className="mode-toggle" role="group" aria-label="Workspace mode">
           <button type="button" aria-pressed={state.mode === 'simple'} onClick={() => setMode('simple')}>
             <span className="mode-full">Simple Mode</span>
@@ -59,18 +69,20 @@ export function Header() {
           </button>
           {menuOpen ? (
             <div className="account-pop">
-              {PERSONAS.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => {
-                    signInPersona(entry.id)
-                    setMenuOpen(false)
-                  }}
-                >
-                  Switch to {entry.name}
-                </button>
-              ))}
+              {state.storageMode === 'device'
+                ? PERSONAS.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => {
+                        signInPersona(entry.id)
+                        setMenuOpen(false)
+                      }}
+                    >
+                      Switch to {entry.name}
+                    </button>
+                  ))
+                : null}
               <button
                 type="button"
                 onClick={() => {

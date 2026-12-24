@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
 import { EventEditor } from '../components/EventEditor'
+import { TeamAvailabilityPanel } from '../components/TeamAvailabilityPanel'
 import { Modal } from '../components/Modal'
 import { PtoEditor } from '../components/PtoEditor'
 import {
@@ -187,7 +188,9 @@ export function SchedulePage() {
         ? 'Shift Swaps'
         : sub === 'approvals'
           ? 'Approvals'
-          : 'Schedule Sheet'
+          : sub === 'availability'
+            ? 'Team Availability'
+            : 'Schedule Sheet'
 
   function saveDecision() {
     if (!decision) return
@@ -220,7 +223,9 @@ export function SchedulePage() {
                 ? 'Submit a leave request and track personal and team status.'
                 : sub === 'swaps'
                   ? 'Post a shift, offer to cover, or offer a swap. Approved covers and swaps land on Calendar.'
-                  : 'Manager queue for pending leave and shift-swap offers.'}
+                  : sub === 'availability'
+                    ? 'See who is working now, weekly patterns, and single-day exceptions.'
+                    : 'Manager queue for pending leave and shift-swap offers.'}
           </p>
         </div>
         <div className="pill-row">
@@ -256,6 +261,8 @@ export function SchedulePage() {
           ) : null}
         </div>
       </div>
+
+      {sub === 'availability' ? <TeamAvailabilityPanel /> : null}
 
       {sub === 'sheet' ? (
         <>

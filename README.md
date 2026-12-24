@@ -161,9 +161,9 @@ On a phone, the main tabs collapse to a thumb-friendly bottom bar, with Ask for 
 | Sign-in | 1-click personas, session timeout, and storage-mode choices on the login screen |
 | Design styles | Classic Clean, Compact Pro, Soft Studio, and Bunny Cafe, each in Light and Dark |
 | Modes | Simple Mode by default; Power-User / Manager Mode for extra fields |
-| Checklists | Live sync from Active Work, Overflow, Ask for Help, mentions, and Social RSVPs; staged Save / Undo; rollover |
-| Calendar | Month / Week / Day, jump picker, presets, Social Events opt-in, compact mobile Month + agenda |
-| Schedule | Sheet, PTO & Leave, Cover / Swap posting, Approvals with overtime checks |
+| Checklists | Live sync from Active Work, Overflow, Ask for Help, mentions, Social RSVPs, and timed reminders; staged Save / Undo; rollover |
+| Calendar | Month / Week / Day, jump picker, presets, recurring schedules and reminders, Social Events opt-in, compact mobile Month + agenda |
+| Schedule | Sheet, Team Availability, PTO & Leave, Cover / Swap posting, Approvals with overtime checks, people profiles |
 | Active Work | Priority board, dates, Update Needed, Knowledge Guides, notes, `@mentions`, Delegate |
 | Overflow & Help | Bounties, attached guides, Needs Documentation close-out, points |
 | Knowledge | Full-page reader and block editor, Ctrl+V screenshots, TOC, version diffs, rollback, archive |
@@ -172,7 +172,7 @@ On a phone, the main tabs collapse to a thumb-friendly bottom bar, with Ask for 
 | Archive | Restore, export, dual-manager permanent delete, including Knowledge pages |
 | Settings | Design style, theme, accent, storage, session, workspace mode, notifications, Demo All-Access |
 
-Session, theme, design style, events, leave, swaps, tasks, checklists, knowledge, social posts, points, notifications, and archive persist in this browser’s `localStorage`. Choosing **Cloud Sync** or **Local Network** records the preference; the working copy still stays on this device until those backends are connected.
+In **Local / Demo Mode**, session, theme, design style, events, leave, swaps, tasks, checklists, knowledge, social posts, points, notifications, and archive persist in this browser’s `localStorage`. **Cloud Sync**, **Self-Hosted / LAN**, and **Shared Folder / Backup** are real connection modes on this live-sync branch.
 
 ### Demo personas
 
@@ -192,15 +192,38 @@ Any password works in this demo. Turn **Demo All-Access Mode** off in Settings �
 
 ---
 
+## Running Live Multi-User Sync
+
+This branch adds four connection modes on the sign-in screen and in **Settings → Storage & Sync**:
+
+1. **Local / Demo Mode** — instant offline use and 1-click personas
+2. **Cloud Sync** — free hosted backend with email sign-in, invite codes, and live workspace sync
+3. **Self-Hosted / LAN** — `npm run server` on port `4789`, reachable on home Wi-Fi or Tailscale
+4. **Shared Folder / Backup** — export and import a validated JSON workspace copy
+
+Plain-English steps for every option live in [`docs/SETUP-GUIDES.md`](docs/SETUP-GUIDES.md). The same guide opens in the app from **Setup Guide**.
+
+Copy `.env.example` to `.env` only if you want default Cloud Sync URL and key values. You can also paste those values in the UI.
+
+```bash
+npm install
+npm run dev
+```
+
+In a second terminal, start the private server when you want Self-Hosted mode:
+
+```bash
+npm run server
+```
+
+Then open `http://127.0.0.1:5173`, choose **Self-Hosted / LAN**, and use Server URL `http://127.0.0.1:4789`.
+
 ## What’s planned next
 
-The current preview is a local, demo-ready workspace. Upcoming milestones:
+Upcoming polish after live sync:
 
 1. **Excel/CSV import** for teams migrating off spreadsheets
-2. **JSON backup/restore** for a full workspace copy
-3. **Pluggable cloud and self-hosted sync backends:** `This Device Only`, `Cloud Sync`, and `Local Network / Self-Hosted`
-4. **Production authentication** and strict per-role / per-device access control, built on top of the existing `src/lib/permissions.ts` layer
-5. **Deeper reporting and analytics**, plus ongoing UX polish from real-world testing
+2. **Deeper reporting and analytics**, plus ongoing UX polish from real-world testing
 
 ---
 
@@ -216,16 +239,18 @@ Then open `http://127.0.0.1:5173`.
 ```bash
 npm run lint
 npm run build
+npm run server
 ```
 
-Preview a production build with `npm run preview`.
+Preview a production build with `npm run preview`. See **Running Live Multi-User Sync** above and [`docs/SETUP-GUIDES.md`](docs/SETUP-GUIDES.md) for Cloud Sync and self-hosted steps.
 
 ### Tech stack
 
 - React 19 + TypeScript
 - Vite
 - oxlint
-- Browser `localStorage` for the working copy
+- Browser `localStorage` for Local / Demo Mode
+- Optional Cloud Sync client and a lightweight Node self-hosted server
 
 ---
 

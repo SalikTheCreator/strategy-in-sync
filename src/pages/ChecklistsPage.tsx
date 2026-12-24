@@ -13,6 +13,8 @@ import {
   syncedItemsFor,
 } from '../lib/checklistSync'
 import { addDays, formatClock, isoDate } from '../lib/time'
+import { reminderChecklistItems } from '../lib/reminderItems'
+import { reminderDone } from '../lib/recurrence'
 import { checklistVisibleTo, windowLabel } from '../lib/visibility'
 import { useApp } from '../state/context'
 import type { Category, ChecklistItem, ChecklistVisibility, LiveChecklist, MainTabId, Priority, WorkspaceData } from '../types'
@@ -115,7 +117,11 @@ export function ChecklistsPage() {
             state.workspaceData.notifications ?? [],
           )
         : []
-    return { ...current, items: [...personal, ...synced] }
+    const reminders =
+      current.id === 'today' && viewer && notificationPrefs.reminders?.checklist !== false
+        ? reminderChecklistItems(state.workspaceData, viewer, today, workspace)
+        : []
+    return { ...current, items: [...reminders, ...personal, ...synced] }
   }, [currentId, draft, liveLists, notificationPrefs, state.workspaceData, today, viewer, workspace])
 
   useEffect(() => {
@@ -317,7 +323,11 @@ export function ChecklistsPage() {
       <div className="checklist">
         {items.map((item, index) => {
           const personal = isPersonalItem(item)
-          const done = personal ? Boolean(state.checklistDone[item.id]) : false
+          const done = personal
+            ? Boolean(state.checklistDone[item.id])
+            : item.origin === 'reminder' && item.sourceId && viewer
+              ? reminderDone(state.workspaceData.reminderCheckoffs ?? [], item.sourceId, today, viewer)
+              : false
           const pendingRemoval = pending.has(item.id)
           return (
             <div key={item.id} className={`check-row ${done ? 'done' : ''} ${pendingRemoval ? 'pending-removal' : ''} ${personal ? '' : 'synced'}`}>
@@ -351,10 +361,12 @@ export function ChecklistsPage() {
                       ? item.source
                       : item.origin === 'social'
                         ? `From Social · ${item.socialRsvp === 'going' ? 'Going' : 'Interested'}`
-                        : sourceLabel(item.origin)}
+                        : item.origin === 'reminder'
+                          ? item.source
+                          : sourceLabel(item.origin)}
                   </span>
                   {item.delegatedBy ? <span className="delegated-pill">Delegated by {item.delegatedBy}</span> : null}
-                  {item.origin === 'social' ? <span className="muted">{item.dueLabel}</span> : null}
+                  {item.origin === 'social' || item.origin === 'reminder' ? <span className="muted">{item.dueLabel}</span> : null}
                 </span>
                 <KnowledgeChips ids={knowledgeIdsForItem(item, state.workspaceData)} returnTab="checklists" />
                 <span className="item-tools">
