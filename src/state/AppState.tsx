@@ -14,6 +14,7 @@ import { accountKey, emptyAccount, emptyWorkspace, loadState, newId, restoreDemo
 import { addDays, isoDate } from '../lib/time'
 import { blocksToBody, emptyKnowledgeDraft, knowledgeCategoryForHelp, normalizeBlocks } from '../lib/knowledge'
 import { mentionNames, parseMentions, reminderNotifications, tabForWork } from '../lib/workDates'
+import { canEditPattern } from '../lib/recurrence'
 import {
   buildBackup,
   createSelfHostedAdapter,
@@ -283,6 +284,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [knowledgeSession, setKnowledgeSession] = useState<KnowledgeSession | null>(null)
   const [knowledgePrefill, setKnowledgePrefill] = useState<KnowledgeDraft | null>(null)
   const [socialFocus, setSocialFocus] = useState<string | null>(null)
+  const [profileName, setProfileName] = useState<string | null>(null)
   const [connection, setConnection] = useState<SyncConnection>(() => loadConnection())
   const [members, setMembers] = useState<WorkspaceMember[]>([])
   const applyingRemote = useRef(false)
@@ -358,7 +360,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [state.accent, state.design, state.theme])
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    const timer = window.setInterval(() => setNow(Date.now()), 10_000)
     return () => window.clearInterval(timer)
   }, [])
 
@@ -2116,6 +2118,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setToast({ message: 'Day wrapped up. Unfinished items rolled to tomorrow.', undo: false })
       },
       completeSyncedItem: (item) => {
+        if (item.origin === 'reminder' && item.sourceId) {
+          const date = item.dueDate ?? isoDate(new Date())
+          updateWorkspace((workspace, session) => {
+            const id = `${item.sourceId}:${date}:${session.displayName}`
+            const existing = (workspace.reminderCheckoffs ?? []).some((entry) => entry.id === id)
+            return {
+              ...workspace,
+              reminderCheckoffs: existing
+                ? (workspace.reminderCheckoffs ?? []).filter((entry) => entry.id !== id)
+                : [...(workspace.reminderCheckoffs ?? []), { id, patternId: item.sourceId!, date, owner: session.displayName, doneAt: Date.now() }],
+            }
+          })
+          return
+        }
         if (!item.sourceId) return
         if (item.origin === 'active-work') {
           updateWorkspace((workspace, session) => ({
@@ -3238,6 +3254,111 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast,
       showToast: (message) => setToast({ message, undo: false }),
       dismissToast: () => setToast(null),
+      profileName,
+      openProfile: (name) => setProfileName(name),
+      closeProfile: () => setProfileName(null),
+      savePeopleProfile: (profile) => {
+        updateWorkspace((workspace) => {
+          const others = (workspace.peopleProfiles ?? []).filter((entry) => entry.name !== profile.name)
+          return { ...workspace, peopleProfiles: [...others, { ...profile, id: profile.name, updatedAt: Date.now() }] }
+        })
+      },
+      saveRecurringPattern: (draft, id) => {
+        const patternId = id ?? newId('pat')
+        updateWorkspace((workspace, session) => {
+          if (!canEditPattern(role, session.displayName, draft.owner, demoOpen)) return workspace
+          const stamp = Date.now()
+          const next = {
+            id: patternId,
+            title: draft.title.trim(),
+            kind: draft.kind,
+            repeat: draft.repeat,
+            weekdays: draft.weekdays,
+            startDate: draft.startDate,
+            startTime: draft.startTime,
+            endTime: draft.kind === 'reminder' ? draft.startTime : draft.endTime,
+            untilCancelled: draft.untilCancelled,
+            endDate: draft.untilCancelled ? undefined : draft.endDate || undefined,
+            visibility: draft.visibility,
+            owner: draft.owner || session.displayName,
+            workspace: session.workspace,
+            createdAt: workspace.recurringPatterns?.find((entry) => entry.id === patternId)?.createdAt ?? stamp,
+            updatedAt: stamp,
+            createdBy: workspace.recurringPatterns?.find((entry) => entry.id === patternId)?.createdBy ?? session.displayName,
+          }
+          const others = (workspace.recurringPatterns ?? []).filter((entry) => entry.id !== patternId)
+          return { ...workspace, recurringPatterns: [...others, next] }
+        })
+        return patternId
+      },
+      archiveRecurringPattern: (id) => {
+        updateWorkspace((workspace, session) => {
+          const pattern = (workspace.recurringPatterns ?? []).find((entry) => entry.id === id)
+          if (!pattern || !canEditPattern(role, session.displayName, pattern.owner, demoOpen)) return workspace
+          return {
+            ...workspace,
+            recurringPatterns: (workspace.recurringPatterns ?? []).map((entry) =>
+              entry.id === id ? { ...entry, archived: true, updatedAt: Date.now() } : entry,
+            ),
+          }
+        })
+      },
+      savePatternException: (input) => {
+        updateWorkspace((workspace, session) => {
+          const pattern = (workspace.recurringPatterns ?? []).find((entry) => entry.id === input.patternId)
+          if (!pattern || !canEditPattern(role, session.displayName, pattern.owner, demoOpen)) return workspace
+          const id = `${input.patternId}:${input.date}`
+          const others = (workspace.patternExceptions ?? []).filter((entry) => entry.id !== id)
+          return {
+            ...workspace,
+            patternExceptions: [
+              ...others,
+              {
+                id,
+                patternId: input.patternId,
+                date: input.date,
+                skip: input.skip,
+                startTime: input.startTime,
+                endTime: input.endTime,
+                title: input.title,
+                updatedAt: Date.now(),
+                updatedBy: session.displayName,
+              },
+            ],
+          }
+        })
+      },
+      toggleReminderCheckoff: (patternId, date) => {
+        updateWorkspace((workspace, session) => {
+          const id = `${patternId}:${date}:${session.displayName}`
+          const existing = (workspace.reminderCheckoffs ?? []).some((entry) => entry.id === id)
+          return {
+            ...workspace,
+            reminderCheckoffs: existing
+              ? (workspace.reminderCheckoffs ?? []).filter((entry) => entry.id !== id)
+              : [...(workspace.reminderCheckoffs ?? []), { id, patternId, date, owner: session.displayName, doneAt: Date.now() }],
+          }
+        })
+      },
+      fireReminderAlert: (title, body) => {
+        updateWorkspace((workspace, session) => ({
+          ...workspace,
+          notifications: [
+            {
+              id: newId('ntf'),
+              recipient: session.displayName,
+              category: 'reminders',
+              title,
+              body,
+              createdAt: Date.now(),
+              read: false,
+              tab: 'checklists',
+              subTab: 'today',
+            },
+            ...(workspace.notifications ?? []),
+          ],
+        }))
+      },
       purgeArchived: (kind, id) => {
         if (!allowed('canPurgeArchive')) return
         updateWorkspace((workspace) => {
@@ -3268,7 +3389,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
       },
     }
-  }, [adapterFor, allowed, changeMemberRole, connection, createLiveWorkspace, demoOpen, joinLiveWorkspace, knowledgePrefill, knowledgeSession, lastArchive, liveSignIn, liveSignUp, liveSession, liveSlice, members, now, patchConnection, pendingNav, persona, refreshMembers, removeMember, role, signInCustom, signInPersona, socialFocus, state, testConnection, toast, updateSlice, updateWorkspace, workFocus])
+  }, [adapterFor, allowed, changeMemberRole, connection, createLiveWorkspace, demoOpen, joinLiveWorkspace, knowledgePrefill, knowledgeSession, lastArchive, liveSignIn, liveSignUp, liveSession, liveSlice, members, now, patchConnection, pendingNav, persona, profileName, refreshMembers, removeMember, role, signInCustom, signInPersona, socialFocus, state, testConnection, toast, updateSlice, updateWorkspace, workFocus])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }

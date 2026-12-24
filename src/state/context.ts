@@ -40,6 +40,8 @@ import type {
   SyncConnection,
   WorkspaceMember,
   WorkspaceData,
+  RecurringPatternDraft,
+  PeopleProfile,
 } from '../types'
 
 export type AppContextValue = {
@@ -186,6 +188,15 @@ export type AppContextValue = {
   showToast: (message: string) => void
   dismissToast: () => void
   purgeArchived: (kind: 'checklist' | 'event' | 'leave' | 'task' | 'help' | 'knowledge', id: string) => void
+  profileName: string | null
+  openProfile: (name: string) => void
+  closeProfile: () => void
+  savePeopleProfile: (profile: PeopleProfile) => void
+  saveRecurringPattern: (draft: RecurringPatternDraft, id?: string) => string
+  archiveRecurringPattern: (id: string) => void
+  savePatternException: (input: { patternId: string; date: string; skip: boolean; startTime?: string; endTime?: string; title?: string }) => void
+  toggleReminderCheckoff: (patternId: string, date: string) => void
+  fireReminderAlert: (title: string, body: string) => void
 }
 
 export const AppContext = createContext<AppContextValue | null>(null)

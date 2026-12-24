@@ -247,6 +247,21 @@ export function SettingsPage() {
             >
               Send Test Notification
             </button>
+            <button
+              className="btn secondary"
+              type="button"
+              onClick={() => {
+                playNotificationChime()
+                void requestPushPermission().then((status) => {
+                  setPushStatus(status)
+                  if (status === 'granted') {
+                    showBrowserNotification('Strategy in Sync reminder', 'Test Reminder Alert from Northstar Ops.')
+                  }
+                })
+              }}
+            >
+              Test Reminder Alert
+            </button>
           </div>
           <p className="muted">
             Browser permission: {pushStatus === 'unsupported' ? 'not available in this browser' : pushStatus}

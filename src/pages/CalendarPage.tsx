@@ -2,13 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { BunnyCharm, BunnyCharmRow } from '../components/BunnyMarks'
 import { EventEditor } from '../components/EventEditor'
 import { Modal } from '../components/Modal'
-import { CALENDAR_PRESETS, TEAMS, scopeLabel, teamLabel } from '../data'
+import { OccurrenceModal } from '../components/OccurrenceModal'
+import { draftFromPattern, PatternEditor } from '../components/PatternEditor'
+import { CALENDAR_PRESETS, TEAMS, TEAMMATES, scopeLabel, teamLabel } from '../data'
 import { addDays, datesInRange, formatClock, isoDate, monthGrid, parseIso, startOfWeek } from '../lib/time'
 import { isSocialEvent, postEventLabel, rsvpOf, rsvpSummary } from '../lib/social'
 import { calendarWorkMarks, type CalendarWorkMark } from '../lib/workDates'
 import { eventVisibleTo } from '../lib/visibility'
+import { canEditPattern, expandOccurrences } from '../lib/recurrence'
 import { useApp } from '../state/context'
-import type { CalendarPreset, CalendarScale, LeaveEntry, SisEvent, SocialPost, TeamId } from '../types'
+import type { CalendarPreset, CalendarScale, LeaveEntry, PatternOccurrence, RecurringPatternDraft, SisEvent, SocialPost, TeamId } from '../types'
 
 function SocialCalendarDetail({
   post,
@@ -78,7 +81,7 @@ function matchesPreset(event: SisEvent, preset: CalendarPreset) {
   if (preset === 'big') return event.priority === 'P1' || event.priority === 'P2' || event.scope === 'company'
   if (preset === 'pto') return event.entryType === 'PTO / Leave' || event.category === 'PTO / Leave'
   if (preset === 'holidays') return event.entryType === 'Holiday' || event.category === 'Holiday'
-  if (preset === 'deadlines') return false
+  if (preset === 'deadlines' || preset === 'schedules') return false
   return event.visibility === 'Private (Only Me)' || event.scope === 'private'
 }
 
@@ -103,7 +106,7 @@ function VisibilityMark({ event }: { event: SisEvent }) {
 }
 
 export function CalendarPage() {
-  const { state, persona, now, can, addEvent, updateEvent, requestPto, setCalendarDefaultPreset, setMainTab, setSubTab, openWorkItem, toggleSocialRsvp } =
+  const { state, persona, role, now, can, addEvent, updateEvent, requestPto, setCalendarDefaultPreset, setMainTab, setSubTab, openWorkItem, toggleSocialRsvp, savePatternException, saveRecurringPattern, archiveRecurringPattern } =
     useApp()
   const family = persona?.workspace === 'family'
   const [scale, setScale] = useState<CalendarScale>(defaultCalendarScale)
@@ -130,6 +133,8 @@ export function CalendarPage() {
   const [jumpDate, setJumpDate] = useState(isoDate(cursor))
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [defaultDraft, setDefaultDraft] = useState<CalendarPreset>(state.workspaceData.calendarDefaultPreset)
+  const [occurrence, setOccurrence] = useState<PatternOccurrence | null>(null)
+  const [patternDraft, setPatternDraft] = useState<{ id: string; draft: RecurringPatternDraft } | null>(null)
 
   const allTeamsOn = TEAMS.every((team) => enabledTeams[team.id])
   const workspace = persona?.workspace ?? 'team'
@@ -153,7 +158,7 @@ export function CalendarPage() {
       .filter((entry) => (entry.workspace ?? 'team') === workspace)
       .filter((entry) => family || enabledTeams[entry.team] || entry.team === 'company')
       .filter((entry) => {
-        if (preset === 'deadlines') return false
+        if (preset === 'deadlines' || preset === 'schedules') return false
         if (preset === 'all' || preset === 'pto') return true
         if (preset === 'big') return entry.team === 'company'
         return false
@@ -181,6 +186,26 @@ export function CalendarPage() {
   const socialDetail = socialDetailId
     ? state.workspaceData.socialPosts.find((post) => post.id === socialDetailId) ?? null
     : null
+
+  const occurrences = useMemo(() => {
+    if (preset !== 'all' && preset !== 'private' && preset !== 'schedules') return []
+    const monthStart = isoDate(new Date(cursor.getFullYear(), cursor.getMonth(), 1))
+    const rangeStart = scale === 'month' ? isoDate(startOfWeek(parseIso(monthStart))) : isoDate(scale === 'week' ? startOfWeek(cursor) : cursor)
+    const rangeEnd =
+      scale === 'month'
+        ? isoDate(addDays(startOfWeek(parseIso(monthStart)), 41))
+        : scale === 'week'
+          ? isoDate(addDays(startOfWeek(cursor), 6))
+          : isoDate(cursor)
+    return expandOccurrences(
+      state.workspaceData.recurringPatterns ?? [],
+      state.workspaceData.patternExceptions ?? [],
+      rangeStart,
+      rangeEnd,
+      viewer,
+      workspace,
+    ).filter((entry) => (preset === 'private' ? entry.visibility === 'Private (Only Me)' : true))
+  }, [cursor, preset, scale, state.workspaceData.patternExceptions, state.workspaceData.recurringPatterns, viewer, workspace])
 
   const workMarks = useMemo(() => {
     if (preset !== 'all' && preset !== 'deadlines') return []
@@ -364,11 +389,13 @@ export function CalendarPage() {
             const dayMarks = workMarks.filter((mark) => mark.date === key)
             const daySocial = socialEvents.filter((post) => post.eventDate === key)
             const dayEvents = events.filter((event) => event.date === key)
+            const dayOccurrences = occurrences.filter((entry) => entry.date === key)
             const dots = [
               ...dayLeave.map((entry) => ({ key: entry.id, className: 'pto' })),
               ...dayMarks.map((mark) => ({ key: mark.id, className: mark.priority.toLowerCase() })),
               ...daySocial.map((post) => ({ key: post.id, className: 'social' })),
               ...dayEvents.map((event) => ({ key: event.id, className: event.priority.toLowerCase() })),
+              ...dayOccurrences.map((entry) => ({ key: entry.id, className: entry.kind === 'reminder' ? 'social' : 'p3' })),
             ]
             return (
               <div
@@ -452,6 +479,25 @@ export function CalendarPage() {
                       <span className="event-short">★</span>
                     </button>
                   ))}
+                {dayOccurrences.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className={`event-chip p3 ${entry.visibility === 'Private (Only Me)' ? 'private' : ''}`}
+                      onClick={(click) => {
+                        click.stopPropagation()
+                        setOccurrence(entry)
+                      }}
+                    >
+                      <span className="event-full">
+                        {entry.visibility === 'Private (Only Me)' ? '🔒 ' : ''}
+                        {formatClock(entry.startTime)} {entry.title}
+                      </span>
+                      <span className="event-short">
+                        <span className="prio-dot p3" aria-hidden="true" />
+                      </span>
+                    </button>
+                  ))}
                 {dayEvents.map((event) => (
                     <button
                       key={event.id}
@@ -521,6 +567,18 @@ export function CalendarPage() {
                 </p>
               </button>
             ))}
+          {occurrences
+            .filter((entry) => entry.date === selectedMobileDate)
+            .map((entry) => (
+              <button key={entry.id} type="button" className="item-card click-card" onClick={() => setOccurrence(entry)}>
+                <h3>{entry.title}</h3>
+                <p className="muted">
+                  {formatClock(entry.startTime)}
+                  {entry.kind === 'work' ? `–${formatClock(entry.endTime)}` : ''} · {entry.owner}
+                  {entry.exception ? ' · Exception' : ''}
+                </p>
+              </button>
+            ))}
           {events
             .filter((event) => event.date === selectedMobileDate)
             .map((event) => (
@@ -542,7 +600,8 @@ export function CalendarPage() {
           {!leaveOnDay(leave, selectedMobileDate).length &&
           !workMarks.some((mark) => mark.date === selectedMobileDate) &&
           !socialEvents.some((post) => post.eventDate === selectedMobileDate) &&
-          !events.some((event) => event.date === selectedMobileDate) ? (
+          !events.some((event) => event.date === selectedMobileDate) &&
+          !occurrences.some((entry) => entry.date === selectedMobileDate) ? (
             <p className="empty">
               <BunnyCharm kind="boba" />
               Nothing scheduled for this day.
@@ -594,6 +653,18 @@ export function CalendarPage() {
                       onClick={() => setSocialDetailId(post.id)}
                     >
                       {postEventLabel(post, state.workspaceData.hobbyGroups)}
+                    </button>
+                  ))}
+                {occurrences
+                  .filter((entry) => entry.date === key)
+                  .map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className="event-chip week p3"
+                      onClick={() => setOccurrence(entry)}
+                    >
+                      {formatClock(entry.startTime)} · {entry.title}
                     </button>
                   ))}
                 {events
@@ -660,6 +731,19 @@ export function CalendarPage() {
                   {post.eventStart ? formatClock(post.eventStart) : 'Social event'}
                   {post.eventEnd ? `–${formatClock(post.eventEnd)}` : ''}
                   {post.location ? ` · ${post.location}` : ''}
+                </p>
+              </button>
+            ))}
+          {occurrences
+            .filter((entry) => entry.date === isoDate(cursor))
+            .map((entry) => (
+              <button key={entry.id} type="button" className="item-card click-card" onClick={() => setOccurrence(entry)}>
+                <h3>{entry.title}</h3>
+                <p className="muted">
+                  {formatClock(entry.startTime)}
+                  {entry.kind === 'work' ? `–${formatClock(entry.endTime)}` : ''} · {entry.owner}
+                  {entry.visibility === 'Private (Only Me)' ? ' · Private' : ' · Shared'}
+                  {entry.exception ? ' · Single-day exception' : ''}
                 </p>
               </button>
             ))}
@@ -914,6 +998,45 @@ export function CalendarPage() {
             </button>
           </div>
         </Modal>
+      ) : null}
+
+      {occurrence ? (
+        <OccurrenceModal
+          occurrence={occurrence}
+          canEdit={canEditPattern(role, viewer ?? '', occurrence.owner, state.demoAllAccess)}
+          onSaveDay={(startTime, endTime) => {
+            savePatternException({ patternId: occurrence.patternId, date: occurrence.date, skip: false, startTime, endTime })
+            setOccurrence(null)
+          }}
+          onSkipDay={() => {
+            savePatternException({ patternId: occurrence.patternId, date: occurrence.date, skip: true })
+            setOccurrence(null)
+          }}
+          onEditPattern={() => {
+            const pattern = (state.workspaceData.recurringPatterns ?? []).find((entry) => entry.id === occurrence.patternId)
+            if (pattern) setPatternDraft({ id: pattern.id, draft: draftFromPattern(pattern) })
+            setOccurrence(null)
+          }}
+          onDeletePattern={() => {
+            archiveRecurringPattern(occurrence.patternId)
+            setOccurrence(null)
+          }}
+          onClose={() => setOccurrence(null)}
+        />
+      ) : null}
+
+      {patternDraft ? (
+        <PatternEditor
+          title="Edit entire pattern"
+          draft={patternDraft.draft}
+          owners={TEAMMATES.filter((name) => name !== 'Alex Rivera' || persona?.workspace === 'family')}
+          onChange={(draft) => setPatternDraft({ ...patternDraft, draft })}
+          onSave={() => {
+            saveRecurringPattern(patternDraft.draft, patternDraft.id)
+            setPatternDraft(null)
+          }}
+          onClose={() => setPatternDraft(null)}
+        />
       ) : null}
     </section>
   )

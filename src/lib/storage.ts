@@ -6,6 +6,9 @@ import {
   seedKnowledgePages,
   seedEomPeriods,
   seedHobbyGroups,
+  seedPatternExceptions,
+  seedPeopleProfiles,
+  seedRecurringPatterns,
   seedNotifications,
   seedOverflowTasks,
   seedPointGifts,
@@ -392,7 +395,8 @@ function normalizePreset(value: string | undefined): CalendarPreset {
     value === 'holidays' ||
     value === 'private' ||
     value === 'all' ||
-    value === 'deadlines'
+    value === 'deadlines' ||
+    value === 'schedules'
   ) {
     return value
   }
@@ -484,6 +488,10 @@ function normalizeWorkspace(
     shoutOuts: raw?.shoutOuts ?? seedShoutOuts(),
     eomPeriods: raw?.eomPeriods ?? seedEomPeriods(),
     eomVotes: raw?.eomVotes ?? [],
+    recurringPatterns: raw?.recurringPatterns ?? seedRecurringPatterns(),
+    patternExceptions: raw?.patternExceptions ?? seedPatternExceptions(),
+    reminderCheckoffs: raw?.reminderCheckoffs ?? [],
+    peopleProfiles: raw?.peopleProfiles ?? seedPeopleProfiles(),
   }
 
   if (!raw?.tasks) {

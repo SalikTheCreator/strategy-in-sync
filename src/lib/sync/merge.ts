@@ -62,6 +62,10 @@ export function mergeWorkspaceData(local: WorkspaceData, remote: Partial<Workspa
     'shoutOuts',
     'eomPeriods',
     'eomVotes',
+    'recurringPatterns',
+    'patternExceptions',
+    'reminderCheckoffs',
+    'peopleProfiles',
   ]
   for (const key of arrayKeys) {
     const localValue = local[key]

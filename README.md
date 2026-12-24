@@ -161,9 +161,9 @@ On a phone, the main tabs collapse to a thumb-friendly bottom bar, with Ask for 
 | Sign-in | 1-click personas, session timeout, and storage-mode choices on the login screen |
 | Design styles | Classic Clean, Compact Pro, Soft Studio, and Bunny Cafe, each in Light and Dark |
 | Modes | Simple Mode by default; Power-User / Manager Mode for extra fields |
-| Checklists | Live sync from Active Work, Overflow, Ask for Help, mentions, and Social RSVPs; staged Save / Undo; rollover |
-| Calendar | Month / Week / Day, jump picker, presets, Social Events opt-in, compact mobile Month + agenda |
-| Schedule | Sheet, PTO & Leave, Cover / Swap posting, Approvals with overtime checks |
+| Checklists | Live sync from Active Work, Overflow, Ask for Help, mentions, Social RSVPs, and timed reminders; staged Save / Undo; rollover |
+| Calendar | Month / Week / Day, jump picker, presets, recurring schedules and reminders, Social Events opt-in, compact mobile Month + agenda |
+| Schedule | Sheet, Team Availability, PTO & Leave, Cover / Swap posting, Approvals with overtime checks, people profiles |
 | Active Work | Priority board, dates, Update Needed, Knowledge Guides, notes, `@mentions`, Delegate |
 | Overflow & Help | Bounties, attached guides, Needs Documentation close-out, points |
 | Knowledge | Full-page reader and block editor, Ctrl+V screenshots, TOC, version diffs, rollback, archive |
