@@ -471,7 +471,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const updateWorkspace = useCallback((updater: (workspace: WorkspaceData, session: Session) => WorkspaceData) => {
     setState((current) => {
       if (!current.session) return current
-      return { ...current, workspaceData: updater(current.workspaceData, current.session) }
+      const next = updater(current.workspaceData, current.session)
+      if (next === current.workspaceData) return current
+      return { ...current, workspaceData: next }
     })
   }, [])
 
